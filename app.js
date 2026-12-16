@@ -7,7 +7,8 @@ const MONO = ['kula', 'bloki']; // czarno-białe szablony ze znaków, bez wyboru
 const COLORS = ['#14365c', '#1f5c4a', '#6b2737', '#45336b', '#2b2f36',
   '#1d4ed8', '#0f5e6e', '#3f5a1d', '#7a4a12', '#9a3412', '#8a2f5a', '#111111'];
 const LANGS = { pl: 'Polski', en: 'English' };
-const MAX_LINKS = 5; // dodatkowe linki poza pierwszym
+const MAX_LINKS = 2; // dodatkowe linki poza pierwszym (razem trzy)
+const KEPT_LINKS = 5; // tyle wczytujemy, żeby nie skasować linków zapisanych przed limitem
 const LINK_STUB = 'example.com/portfolio';
 
 // Pola: [klucz, typ, limit znaków]. Limity pilnują, żeby układ się nie rozsypał. Nazwy pól są w L.
@@ -32,7 +33,7 @@ const L = {
     locale: 'pl-PL',
     templates: { granat: 'Panel', duet: 'Duet', klasyk: 'Klasyk', pasek: 'Pasek', minimal: 'Minimal', kula: '# Kula', bloki: '# Bloki' },
     ui: {
-      title: 'Kreator CV', reset: 'Zresetuj szablon',
+      title: 'Kreator CV', reset: 'Zresetuj szablon', blank: 'Czysty szablon',
       addBlock: 'Dodaj blok', rodoCheck: 'Dodaj klauzulę RODO', pdf: 'Pobierz PDF',
       printHint: 'W oknie drukowania wybierz „Zapisz jako PDF”, rozmiar A4 i włącz drukowanie tła.',
       saveVersion: 'Zapisz wersję', versionName: 'Nazwa', versionNote: 'Opis (nieobowiązkowy)', cancel: 'Anuluj', confirmSave: 'Zapisz',
@@ -41,6 +42,8 @@ const L = {
     },
     personalTitle: 'Dane osobowe', contact: 'Kontakt', addItem: '+ Dodaj pozycję', blockName: 'Nazwa bloku', addLink: '+ Dodaj link', bwOnly: 'Ten szablon jest czarno-biały',
     confirmReset: (name) => `Zresetować „${name}”? Wpisane w tej wersji dane zastąpią teksty przykładowe.`,
+    confirmBlank: (name) => `Wyczyścić „${name}”? Wszystkie bloki zostaną usunięte, a dane osobowe zastąpią teksty przykładowe.`,
+    rodoAfter: 'Po treści', rodoBottom: 'Na dole strony',
     up: 'W górę', down: 'W dół', remove: 'Usuń',
     confirmItem: 'Usunąć tę pozycję?', confirmBlock: 'Usunąć cały blok?',
     confirmCV: (name) => `Usunąć „${name}”? Tego nie da się cofnąć.`,
@@ -74,7 +77,7 @@ const L = {
     locale: 'en-GB',
     templates: { granat: 'Sidebar', duet: 'Duo', klasyk: 'Classic', pasek: 'Stripe', minimal: 'Minimal', kula: '# Sphere', bloki: '# Blocks' },
     ui: {
-      title: 'CV Builder', reset: 'Reset template',
+      title: 'CV Builder', reset: 'Reset template', blank: 'Blank template',
       addBlock: 'Add a section', rodoCheck: 'Add GDPR consent clause', pdf: 'Download PDF',
       printHint: 'In the print window choose “Save as PDF”, A4 paper size, and turn on background printing.',
       saveVersion: 'Save version', versionName: 'Name', versionNote: 'Description (optional)', cancel: 'Cancel', confirmSave: 'Save',
@@ -83,6 +86,8 @@ const L = {
     },
     personalTitle: 'Personal details', contact: 'Contact', addItem: '+ Add entry', blockName: 'Section name', addLink: '+ Add link', bwOnly: 'This template is black and white',
     confirmReset: (name) => `Reset “${name}”? What you typed in this version will be replaced with example text.`,
+    confirmBlank: (name) => `Clear “${name}”? All sections will be removed and personal details replaced with example text.`,
+    rodoAfter: 'After content', rodoBottom: 'Bottom of page',
     up: 'Move up', down: 'Move down', remove: 'Delete',
     confirmItem: 'Delete this entry?', confirmBlock: 'Delete the whole section?',
     confirmCV: (name) => `Delete “${name}”? This cannot be undone.`,
@@ -134,7 +139,7 @@ const emptyItem = (type) => Object.fromEntries(TYPES[type].fields.map(([k]) => [
 const stubItem = (type, lang, i = 0) => ({ ...emptyItem(type), ...L[lang].example[type][i] });
 const newBlock = (type, lang) => ({ id: uid(), type, title: L[lang].types[type].label, items: L[lang].example[type].map((_, i) => stubItem(type, lang, i)) });
 const newCV = (lang = 'pl', types = ['experience', 'education', 'skills', 'languages']) => ({
-  id: uid(), name: L[lang].cvName, note: '', lang, template: 'granat', color: COLORS[0], rodo: true, updated: Date.now(),
+  id: uid(), name: L[lang].cvName, note: '', lang, template: 'granat', color: COLORS[0], rodo: true, rodoBottom: false, updated: Date.now(),
   personal: { ...L[lang].example.personal },
   links: [],
   blocks: types.map((type) => newBlock(type, lang))
@@ -149,9 +154,10 @@ function clean(raw) {
   if (TEMPLATES.includes(raw.template)) cv.template = raw.template;
   if (COLORS.includes(raw.color)) cv.color = raw.color;
   cv.rodo = raw.rodo !== false;
+  cv.rodoBottom = raw.rodoBottom === true;
   cv.updated = Number(raw.updated) || Date.now();
   for (const [k, , max] of PERSONAL) cv.personal[k] = str(raw.personal?.[k], max);
-  cv.links = (Array.isArray(raw.links) ? raw.links : []).slice(0, MAX_LINKS).map((link) => str(link, 90));
+  cv.links = (Array.isArray(raw.links) ? raw.links : []).slice(0, KEPT_LINKS).map((link) => str(link, 90));
   cv.blocks = (Array.isArray(raw.blocks) ? raw.blocks : [])
     .filter((b) => b && Object.hasOwn(TYPES, b.type))
     .map((b) => ({
@@ -319,6 +325,11 @@ function buildEditor() {
     }));
   }
   $('rodo').checked = cv.rodo;
+  if ($('rodo-pos')) {
+    $('rodo-pos').hidden = !cv.rodo;
+    $('rodo-pos').replaceChildren(...[[false, text.rodoAfter], [true, text.rodoBottom]].map(([bottom, label]) =>
+      button(label, () => { cv.rodoBottom = bottom; structural(); }, { className: bottom === cv.rodoBottom ? 'on' : '' })));
+  }
 
   $('templates').replaceChildren(...TEMPLATES.map((id) =>
     button(text.templates[id], () => { cv.template = id; structural(); }, { className: id === cv.template ? 'on' : '' })));
@@ -467,6 +478,17 @@ function flow(cv, units, column) {
   }
 }
 
+// Klauzula RODO „na dole strony”: dosuwamy ją marginesem do dolnej krawędzi kolumny.
+function dropRodo() {
+  const note = document.querySelector('#pages .col.main .rodo');
+  if (!note) return;
+  const col = note.parentNode;
+  const style = getComputedStyle(col);
+  const used = note.offsetTop + note.offsetHeight - col.offsetTop;
+  const free = col.clientHeight - parseFloat(style.paddingBottom) - used;
+  if (free > 1) note.style.marginTop = `${parseFloat(getComputedStyle(note).marginTop) + free - 1}px`;
+}
+
 // Tytuł strony to nazwa, którą przeglądarka proponuje dla PDF: „CV Imię Nazwisko - Stanowisko”.
 // Ustawiany przy każdej zmianie, bo Safari potrafi przywrócić stary tytuł, zanim zapisze plik.
 function fileName(cv) {
@@ -484,6 +506,7 @@ function render() {
   addPage(cv, head);
   flow(cv, main, 'main');
   if (SIDEBAR.includes(cv.template)) flow(cv, side, 'side');
+  if (cv.rodo && cv.rodoBottom) dropRodo();
   fit();
 }
 
@@ -579,15 +602,28 @@ $('reset')?.addEventListener('click', () => {
   Object.assign(cv, { personal, links, blocks, updated: Date.now() });
   structural();
 });
+// „Czysty szablon”: zostają tylko dane osobowe (zaślepki), bez żadnych bloków.
+$('blank')?.addEventListener('click', () => {
+  const cv = current();
+  if (!confirm(t().confirmBlank(cv.name))) return;
+  const { personal, links, blocks } = newCV(cv.lang, []);
+  Object.assign(cv, { personal, links, blocks, updated: Date.now() });
+  structural();
+});
 $('adder')?.addEventListener('toggle', () => {
   if ($('adder').open) $('add-block').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+});
+// Został tylko własny blok: „Dodaj blok” dodaje go od razu, bez menu z jedną pozycją.
+$('adder')?.querySelector('summary').addEventListener('click', (e) => {
+  const options = $('add-block').children;
+  if (options.length === 1) { e.preventDefault(); options[0].click(); }
 });
 document.addEventListener('click', (e) => {
   for (const menu of [$('versions'), $('palette'), $('adder')]) {
     if (menu && e.target.isConnected && !menu.contains(e.target)) menu.open = false;
   }
 });
-$('rodo').addEventListener('change', (e) => { current().rodo = e.target.checked; changed(); });
+$('rodo').addEventListener('change', (e) => { current().rodo = e.target.checked; structural(); });
 if ($('cv-copy')) $('cv-copy').onclick = () => addCV({ ...clean(current()), name: (current().name + t().copySuffix).slice(0, 60), updated: Date.now() });
 if ($('cv-delete')) $('cv-delete').onclick = () => deleteCV(current());
 

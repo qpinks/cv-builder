@@ -15,7 +15,10 @@
       <h1 data-i18n="title">Kreator CV</h1>
       <div id="lang" class="row"></div>
     </div>
-    <button type="button" id="reset" data-i18n="reset">Zresetuj szablon</button>
+    <div class="head-actions">
+      <button type="button" id="blank" data-i18n="blank">Czysty szablon</button>
+      <button type="button" id="reset" data-i18n="reset">Zresetuj szablon</button>
+    </div>
   </div>
   <p id="warning" hidden></p>
 
@@ -29,10 +32,10 @@
   </details>
 
   <button id="pdf" class="primary" data-i18n="pdf">Pobierz PDF</button>
-  <p class="hint" data-i18n="printHint"></p>
 
   <section id="rodo-box">
     <label class="check"><input type="checkbox" id="rodo"> <span data-i18n="rodoCheck">Dodaj klauzulę RODO</span></label>
+    <div id="rodo-pos" class="row"></div>
   </section>
 </div>
 

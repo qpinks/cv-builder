@@ -8,7 +8,9 @@
   background: linear-gradient(rgba(238,241,245,.76) 50%, rgba(238,241,245,.52) 74%, rgba(238,241,245,0));
   backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px);
   mask-image: linear-gradient(#000 70%, transparent); -webkit-mask-image: linear-gradient(#000 70%, transparent); }
-#reset { flex: none; padding: 8px 16px; border-radius: 999px; }
+.head > div:first-child { flex: none; } /* przyciski języka nie łamią się */
+.head-actions { min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+#reset, #blank { flex: none; padding: 8px 16px; border-radius: 999px; }
 #reset::before { content: "↺ "; }
 
 /* Jeden panel pod CV: wygląd i wersje */
@@ -73,7 +75,12 @@
 #adder summary::before { content: "+ "; }
 #adder summary:hover { background: #f7f8fa; }
 #add-block { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; padding: 12px; border: 1px solid #dde2e9; border-radius: 24px; }
-#rodo-box label { margin: 0; font-size: 13px; }
+#rodo-box label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; }
+#rodo-box input { margin: 0; }
+#rodo-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+#rodo-pos { margin: 0; }
+#rodo-pos[hidden] { display: none; }
+#rodo-pos button { padding: 4px 12px; font-size: 13px; }
 
 /* Jednolite zaokrąglenia jak w panelu pod CV: karty 24 px, przyciski i pola całkiem okrągłe */
 #editor section, #editor .block { border-radius: 24px; padding: 16px; }
@@ -96,8 +103,10 @@
 }
 
 /* „Żywa” kartka (card.js): przechył za myszką, miękkie światło i powiększenie po kliknięciu */
-#preview .page { cursor: zoom-in; transition: transform .45s ease, box-shadow .45s ease; }
-#preview .page.tilt { transition: transform .08s linear, box-shadow .45s ease; box-shadow: 0 22px 46px rgba(0,0,0,.24); }
+#preview .page { cursor: zoom-in; transition: box-shadow .45s ease; will-change: transform; } /* własna warstwa; kąt animuje card.js */
+#preview.over { cursor: zoom-in; }
+#preview.over #tools { cursor: auto; }
+#preview .page.tilt { box-shadow: 0 22px 46px rgba(0,0,0,.24); }
 /* Jedno miękkie światło w dwóch warstwach, które przesuwają się razem, więc nic się na siebie nie nakłada:
    ::before (soft-light) pogłębia i lekko rozjaśnia kolory, białego papieru i białych liter nie rusza;
    ::after (multiply) daje delikatny cień na białym papierze. */
@@ -123,6 +132,6 @@
 @media print {
   #zoom, #tools, .fly { display: none; }
   #pages { margin: 0 !important; }
-  #preview .page { transform: none !important; box-shadow: none; }
+  #preview .page { transform: none !important; will-change: auto; box-shadow: none; }
   #preview .page::before, #preview .page::after { display: none; }
 }

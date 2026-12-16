@@ -5,34 +5,98 @@
 // Tylko na ekranie: wydruk i PDF się nie zmieniają.
 (() => {
   const preview = document.getElementById('preview');
+  const stage = document.getElementById('stage');
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const MAX_TILT = 7; // stopnie
+  const MAX_TILT = 9; // stopnie
+  const EDGE = 0.16; // pas przy krawędzi (część szerokości/wysokości), w którym przechył gaśnie do zera
+  const SLACK = 12; // px: tyle za krawędzią kartka jeszcze „trzyma” cień i połysk
 
+  // 0 na krawędzi, 1 poza pasem przy niej; dzięki temu przy wchodzeniu i schodzeniu nic nie przeskakuje.
+  const fade = (v) => {
+    const t = Math.min(1, Math.min(v, 1 - v) / EDGE);
+    return t * t * (3 - 2 * t);
+  };
+
+  // Kąt przechyłu liczymy sami, raz na klatkę. Z CSS-owym „transition” na transform Safari
+  // potrafiło po zatrzymaniu myszy pokazywać na zmianę dwa ostatnie położenia, czyli kartka drżała.
+  const tilts = new WeakMap(); // strona -> kąt obecny (x, y), docelowy (tx, ty), tempo i klatka
+
+  function aim(page, tx, ty, tau) {
+    const s = tilts.get(page) || { x: 0, y: 0, frame: 0 };
+    Object.assign(s, { tx, ty, tau });
+    tilts.set(page, s);
+    if (!s.frame) { s.then = performance.now(); s.frame = requestAnimationFrame((now) => step(page, s, now)); }
+  }
+
+  function step(page, s, now) {
+    const k = 1 - Math.exp(-Math.max(0, now - s.then) / s.tau);
+    s.then = now;
+    s.x += (s.tx - s.x) * k;
+    s.y += (s.ty - s.y) * k;
+    const there = Math.abs(s.tx - s.x) < 0.02 && Math.abs(s.ty - s.y) < 0.02;
+    if (there) { s.x = s.tx; s.y = s.ty; }
+    page.style.transform = there && !s.x && !s.y && !page.classList.contains('tilt')
+      ? '' : `perspective(1800px) rotateX(${s.x.toFixed(3)}deg) rotateY(${s.y.toFixed(3)}deg)`;
+    s.frame = there ? 0 : requestAnimationFrame((next) => step(page, s, next));
+  }
+
+  // Płynny powrót do płaskiej kartki.
   function rest(page) {
     page.classList.remove('tilt');
-    page.style.transform = '';
+    aim(page, 0, 0, 110);
+  }
+
+  // Miejsce, w którym kartka leży bez przechyłu. Gdyby mysz „łapała” samą przechyloną kartkę,
+  // jej krawędź uciekałaby spod kursora i kartka trzęsłaby się w kółko (widać to w Safari).
+  function restingBox(page) {
+    const pages = page.parentNode;
+    const base = pages.getBoundingClientRect(); // #pages nigdy się nie przechyla
+    const scale = base.width / pages.offsetWidth;
+    const inside = page.offsetParent === pages;
+    const left = base.left + (page.offsetLeft - (inside ? 0 : pages.offsetLeft)) * scale;
+    const top = base.top + (page.offsetTop - (inside ? 0 : pages.offsetTop)) * scale;
+    return { left, top, width: page.offsetWidth * scale, height: page.offsetHeight * scale };
+  }
+
+  function pageAt(e) {
+    // Tylko to, co naprawdę zaczęło się na scenie z kartką. Menu z panelu leżą nad kartką, a wybrana
+    // w nim pozycja zdąży zniknąć ze strony, zanim kliknięcie tu dotrze, więc pytamy o scenę, nie o panel.
+    if (!stage.contains(e.target)) return null;
+    return [...document.querySelectorAll('#pages .page')].find((page) => {
+      const box = restingBox(page);
+      const slack = page.classList.contains('tilt') ? SLACK : 0;
+      return e.clientX >= box.left - slack && e.clientX <= box.left + box.width + slack
+        && e.clientY >= box.top - slack && e.clientY <= box.top + box.height + slack;
+    }) || null;
+  }
+
+  function restAll(except) {
+    for (const page of document.querySelectorAll('#pages .page.tilt')) if (page !== except) rest(page);
+    if (!except) preview.classList.remove('over');
   }
 
   preview.addEventListener('pointermove', (e) => {
-    const page = e.target.closest('.page');
-    if (!page || e.pointerType !== 'mouse' || calm.matches) return;
-    const box = page.getBoundingClientRect();
+    if (e.pointerType !== 'mouse' || calm.matches) return;
+    const page = pageAt(e);
+    restAll(page);
+    if (!page) return;
+    const box = restingBox(page);
     const x = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
     const y = Math.min(1, Math.max(0, (e.clientY - box.top) / box.height));
+    const tilt = MAX_TILT * 2 * fade(x) * fade(y);
+    preview.classList.add('over');
     page.classList.add('tilt');
-    page.style.transform = `perspective(1800px) rotateX(${(0.5 - y) * MAX_TILT * 2}deg) rotateY(${(x - 0.5) * MAX_TILT * 2}deg)`;
+    aim(page, (0.5 - y) * tilt, (x - 0.5) * tilt, 40);
     page.style.setProperty('--gx', `${x * 100}%`);
     page.style.setProperty('--gy', `${y * 100}%`);
   });
-  preview.addEventListener('pointerout', (e) => {
-    const page = e.target.closest('.page');
-    if (page && !page.contains(e.relatedTarget)) rest(page);
-  });
+  preview.addEventListener('pointerleave', () => restAll());
 
   // Kopia strony CV; cloneNode nie kopiuje rysunków z canvas, więc przenosimy je osobno.
   function copyPage(page) {
     const copy = page.cloneNode(true);
-    rest(copy);
+    copy.classList.remove('tilt');
+    copy.style.transform = '';
     const drawings = page.querySelectorAll('canvas');
     copy.querySelectorAll('canvas').forEach((canvas, i) => canvas.getContext('2d').drawImage(drawings[i], 0, 0));
     return copy;
@@ -69,8 +133,9 @@
   }
 
   preview.addEventListener('click', (e) => {
-    const page = e.target.closest('.page');
+    const page = pageAt(e);
     if (!page) return;
+    restAll();
     rest(page);
     open([...page.parentNode.children].indexOf(page));
   });
