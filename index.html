@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kreator CV</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="editor">
+  <h1>Kreator CV</h1>
+  <p class="hint">Twoje dane zostają w tej przeglądarce. Rób co jakiś czas kopię zapasową.</p>
+  <p id="warning" hidden></p>
+
+  <section>
+    <label>Moje CV <select id="cv-select"></select></label>
+    <label>Nazwa pliku <input id="cv-name" maxlength="60"></label>
+    <div class="row">
+      <button id="cv-new">Nowe</button>
+      <button id="cv-copy">Kopiuj</button>
+      <button id="cv-delete">Usuń</button>
+      <button id="cv-example">Przykład</button>
+    </div>
+    <div class="row">
+      <button id="backup-save">Zapisz kopię zapasową</button>
+      <button id="backup-load">Wczytaj kopię</button>
+      <input id="backup-file" type="file" accept=".json,application/json" hidden>
+    </div>
+  </section>
+
+  <section>
+    <h2>Wygląd</h2>
+    <div id="templates" class="row"></div>
+    <div id="colors" class="row"></div>
+  </section>
+
+  <section id="personal"><h2>Dane osobowe</h2></section>
+
+  <div id="blocks"></div>
+
+  <section>
+    <h2>Dodaj blok</h2>
+    <div id="add-block" class="row"></div>
+    <label class="check"><input type="checkbox" id="rodo"> Dodaj klauzulę RODO</label>
+  </section>
+
+  <button id="pdf" class="primary">Pobierz PDF</button>
+  <p class="hint">W oknie drukowania wybierz „Zapisz jako PDF”, rozmiar A4 i włącz drukowanie tła.</p>
+</div>
+
+<div id="preview"><div id="pages"></div></div>
+
+<script src="app.js"></script>
+</body>
+</html>
