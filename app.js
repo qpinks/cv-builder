@@ -10,6 +10,10 @@ const LANGS = { pl: 'Polski', en: 'English' };
 const MAX_LINKS = 2; // dodatkowe linki poza pierwszym (razem trzy)
 const KEPT_LINKS = 5; // tyle wczytujemy, żeby nie skasować linków zapisanych przed limitem
 const LINK_STUB = 'example.com/portfolio';
+// Układ „komputer”. Telefon (też obrócony poziomo) to reszta; te same warunki są w draft.css i card.js.
+const WIDE = '(min-width: 801px) and (min-height: 501px), (min-width: 801px) and (pointer: fine)';
+// Jaką klawiaturę ma pokazać telefon.
+const KEYBOARD = { email: 'email', phone: 'tel', link: 'url' };
 
 // Pola: [klucz, typ, limit znaków]. Limity pilnują, żeby układ się nie rozsypał. Nazwy pól są w L.
 const PERSONAL = [['name', 'input', 50], ['role', 'input', 80], ['email', 'input', 60], ['phone', 'input', 30],
@@ -38,7 +42,7 @@ const L = {
       printHint: 'W oknie drukowania wybierz „Zapisz jako PDF”, rozmiar A4 i włącz drukowanie tła.',
       saveVersion: 'Zapisz wersję', versionName: 'Nazwa', versionNote: 'Opis (nieobowiązkowy)', cancel: 'Anuluj', confirmSave: 'Zapisz',
       color: 'Kolor', myCvs: 'Moje CV', fileName: 'Nazwa na liście CV',
-      cvCopy: 'Kopiuj', cvDelete: 'Usuń', look: 'Wygląd'
+      cvCopy: 'Kopiuj', cvDelete: 'Usuń', look: 'Wygląd', tabPreview: 'Podgląd', tabEdit: 'Edytuj'
     },
     personalTitle: 'Dane osobowe', contact: 'Kontakt', addItem: '+ Dodaj pozycję', blockName: 'Nazwa bloku', addLink: '+ Dodaj link', bwOnly: 'Ten szablon jest czarno-biały',
     confirmReset: (name) => `Zresetować „${name}”? Wpisane w tej wersji dane zastąpią teksty przykładowe.`,
@@ -82,7 +86,7 @@ const L = {
       printHint: 'In the print window choose “Save as PDF”, A4 paper size, and turn on background printing.',
       saveVersion: 'Save version', versionName: 'Name', versionNote: 'Description (optional)', cancel: 'Cancel', confirmSave: 'Save',
       color: 'Colour', myCvs: 'My CVs', fileName: 'Name in CV list',
-      cvCopy: 'Duplicate', cvDelete: 'Delete', look: 'Design'
+      cvCopy: 'Duplicate', cvDelete: 'Delete', look: 'Design', tabPreview: 'Preview', tabEdit: 'Edit'
     },
     personalTitle: 'Personal details', contact: 'Contact', addItem: '+ Add entry', blockName: 'Section name', addLink: '+ Add link', bwOnly: 'This template is black and white',
     confirmReset: (name) => `Reset “${name}”? What you typed in this version will be replaced with example text.`,
@@ -215,6 +219,12 @@ function changed() {
 function field(target, [key, kind, max], label) {
   const input = el(kind === 'area' ? 'textarea' : 'input', { value: target[key], maxLength: max });
   input.dataset.key = key;
+  const keyboard = typeof key === 'number' ? 'url' : KEYBOARD[key]; // liczba = kolejny link
+  if (keyboard) {
+    input.inputMode = keyboard;
+    input.setAttribute('autocapitalize', 'off');
+    input.setAttribute('autocorrect', 'off');
+  }
   input.addEventListener('input', () => { target[key] = input.value; changed(); });
   // Kliknięta zaślepka zaznacza się cała, więc wystarczy zacząć pisać.
   input.addEventListener('click', () => { if (isStub(input.value)) input.select(); });
@@ -514,7 +524,7 @@ function fit() {
   const pages = $('pages');
   const count = pages.children.length;
   // draft.html: wszystkie strony obok siebie, dopasowane do okna, bez przewijania.
-  if ($('stage') && window.matchMedia('(min-width: 801px)').matches) {
+  if ($('stage') && window.matchMedia(WIDE).matches) {
     const width = count * 794 + (count - 1) * 20;
     const { clientWidth, clientHeight } = $('stage');
     const scale = Math.min(1, clientWidth / width, clientHeight / 1122);
@@ -627,12 +637,37 @@ $('rodo').addEventListener('change', (e) => { current().rodo = e.target.checked;
 if ($('cv-copy')) $('cv-copy').onclick = () => addCV({ ...clean(current()), name: (current().name + t().copySuffix).slice(0, 60), updated: Date.now() });
 if ($('cv-delete')) $('cv-delete').onclick = () => deleteCV(current());
 
-$('pdf').onclick = () => {
+function printCV() {
   clearTimeout(timer);
   save();
   render();
   window.print();
-};
+}
+$('pdf').onclick = printCV;
+if ($('pdf-preview')) $('pdf-preview').onclick = printCV;
+
+// Telefon: „Podgląd” i „Edytuj” na dole. Każdy widok pamięta, gdzie był przewinięty.
+// Ukryty podgląd nie dostaje display:none (patrz draft.css), bo strony CV trzeba mierzyć także podczas pisania.
+if ($('tabs')) {
+  const scrolls = { preview: 0, edit: 0 };
+  for (const tab of $('tabs').children) {
+    tab.addEventListener('click', () => {
+      const from = document.body.dataset.view;
+      const to = tab.dataset.view;
+      if (from === to) return;
+      scrolls[from] = window.scrollY;
+      document.body.dataset.view = to;
+      for (const other of $('tabs').children) {
+        other.classList.toggle('on', other === tab);
+        other.setAttribute('aria-pressed', String(other === tab));
+      }
+      window.scrollTo(0, scrolls[to]);
+    });
+  }
+  // iPhone przekazuje dotyk z pustego miejsca do document tylko, gdy po drodze coś go nasłuchuje;
+  // bez tego menu „Dodaj blok” nie zamykałoby się dotknięciem obok.
+  $('editor').addEventListener('click', () => {});
+}
 window.addEventListener('resize', fit);
 window.addEventListener('pagehide', save);
 

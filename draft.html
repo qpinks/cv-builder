@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="format-detection" content="telephone=no">
 <title>Kreator CV</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="draft.css">
 </head>
-<body>
+<body data-view="preview">
 <!-- Чорновик інтерфейсу: CV ліворуч, поля праворуч. Логіка та сама, що в index.html (app.js). -->
 <div id="editor">
   <div class="head">
@@ -54,7 +55,20 @@
     </details>
   </div>
 </section>
+<button type="button" id="pdf-preview" class="primary" data-i18n="pdf">Pobierz PDF</button>
 </div>
+
+<!-- Tylko telefon: przełącznik między kartką a polami. -->
+<nav id="tabs">
+  <button type="button" class="on" data-view="preview" aria-pressed="true">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/></svg>
+    <span data-i18n="tabPreview">Podgląd</span>
+  </button>
+  <button type="button" data-view="edit" aria-pressed="false">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16v4zM13.500 6.500l4 4"/></svg>
+    <span data-i18n="tabEdit">Edytuj</span>
+  </button>
+</nav>
 
 <dialog id="save-dialog">
   <form id="version-add">
