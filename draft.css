@@ -1,0 +1,11 @@
+/* Чорновик: CV ліворуч, поля праворуч. Тільки для екрана, друк лишається як у styles.css. */
+h1 small { font-size: 12px; font-weight: 400; color: #6b7483; }
+details { margin-top: 14px; }
+summary { cursor: pointer; color: #596273; }
+
+@media screen and (min-width: 801px) {
+  #preview { order: -1; flex: none; width: clamp(340px, 40vw, 560px); border-right: 1px solid #dde2e9; overflow-x: hidden; }
+  #editor { flex: 1; width: auto; border-right: 0; padding: 24px; }
+  #editor > * { max-width: 640px; margin-left: auto; margin-right: auto; }
+  #editor > button.primary { display: block; }
+}

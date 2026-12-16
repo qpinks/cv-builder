@@ -1,25 +1,111 @@
 'use strict';
 
 const KEY = 'cv-builder-v1';
-const RODO = 'Wyrażam zgodę na przetwarzanie moich danych osobowych w celu prowadzenia rekrutacji na aplikowane przeze mnie stanowisko, zgodnie z Rozporządzeniem Parlamentu Europejskiego i Rady (UE) 2016/679 (RODO).';
 const TEMPLATES = { granat: 'Granat', duet: 'Duet', klasyk: 'Klasyk', pasek: 'Pasek', minimal: 'Minimal' };
 const SIDEBAR = ['granat', 'duet'];
 const COLORS = ['#14365c', '#1f5c4a', '#6b2737', '#45336b', '#2b2f36'];
+const LANGS = { pl: 'Polski', en: 'English' };
 
-// Pola: [klucz, etykieta, typ, limit znaków]. Limity pilnują, żeby układ się nie rozsypał.
-const PERSONAL = [['name', 'Imię i nazwisko', 'input', 50], ['role', 'Stanowisko', 'input', 80], ['email', 'E-mail', 'input', 60],
-  ['phone', 'Telefon', 'input', 30], ['city', 'Miasto', 'input', 60], ['link', 'Link (LinkedIn, portfolio)', 'input', 90],
-  ['summary', 'O mnie', 'area', 600]];
-const TEXT = ['text', 'Opis (każda linia to osobny punkt)', 'area', 900];
+// Pola: [klucz, typ, limit znaków]. Limity pilnują, żeby układ się nie rozsypał. Nazwy pól są w L.
+const PERSONAL = [['name', 'input', 50], ['role', 'input', 80], ['email', 'input', 60], ['phone', 'input', 30],
+  ['city', 'input', 60], ['link', 'input', 90], ['summary', 'area', 600]];
+const TEXT = ['text', 'area', 900];
 const TYPES = {
-  experience: { label: 'Doświadczenie', bullets: true, fields: [['title', 'Stanowisko', 'input', 80], ['org', 'Firma', 'input', 80], ['date', 'Daty', 'input', 40], TEXT] },
-  projects: { label: 'Projekty', bullets: true, fields: [['title', 'Nazwa projektu', 'input', 80], ['org', 'Technologie / rola', 'input', 80], ['date', 'Daty lub link', 'input', 60], TEXT] },
-  education: { label: 'Wykształcenie', fields: [['title', 'Uczelnia / szkoła', 'input', 90], ['org', 'Kierunek', 'input', 120], ['date', 'Daty', 'input', 40], ['text', 'Opis', 'area', 500]] },
-  skills: { label: 'Umiejętności', side: true, fields: [['title', 'Kategoria', 'input', 50], ['text', 'Lista', 'area', 300]] },
-  languages: { label: 'Języki', side: true, fields: [['title', 'Język', 'input', 30], ['org', 'Poziom', 'input', 50]] },
-  courses: { label: 'Kursy i certyfikaty', side: true, fields: [['title', 'Nazwa', 'input', 90], ['org', 'Organizator', 'input', 60], ['date', 'Data', 'input', 30]] },
-  custom: { label: 'Własny blok', fields: [['title', 'Tytuł', 'input', 80], ['text', 'Treść', 'area', 900]] }
+  experience: { bullets: true, fields: [['title', 'input', 80], ['org', 'input', 80], ['date', 'input', 40], TEXT] },
+  projects: { bullets: true, fields: [['title', 'input', 80], ['org', 'input', 80], ['date', 'input', 60], TEXT] },
+  education: { fields: [['title', 'input', 90], ['org', 'input', 120], ['date', 'input', 40], ['text', 'area', 500]] },
+  skills: { side: true, fields: [['title', 'input', 50], ['text', 'area', 300]] },
+  languages: { side: true, fields: [['title', 'input', 30], ['org', 'input', 50]] },
+  courses: { side: true, fields: [['title', 'input', 90], ['org', 'input', 60], ['date', 'input', 30]] },
+  custom: { fields: [['title', 'input', 80], TEXT] }
 };
+
+/* ---------- Teksty w obu językach ---------- */
+
+// personal i fields to etykiety w edytorze, example to treść przycisku „Przykład”.
+const L = {
+  pl: {
+    locale: 'pl-PL',
+    ui: {
+      title: 'Kreator CV', draft: 'szkic',
+      addBlock: 'Dodaj blok', rodoCheck: 'Dodaj klauzulę RODO', pdf: 'Pobierz PDF',
+      printHint: 'W oknie drukowania wybierz „Zapisz jako PDF”, rozmiar A4 i włącz drukowanie tła.',
+      more: 'Więcej: moje CV, wygląd, kopia zapasowa', myCvs: 'Moje CV', fileName: 'Nazwa pliku',
+      cvNew: 'Nowe', cvCopy: 'Kopiuj', cvDelete: 'Usuń', cvExample: 'Przykład',
+      backupSave: 'Zapisz kopię zapasową', backupLoad: 'Wczytaj kopię', look: 'Wygląd'
+    },
+    personalTitle: 'Dane osobowe', contact: 'Kontakt', addItem: '+ Dodaj pozycję', blockName: 'Nazwa bloku',
+    up: 'W górę', down: 'W dół', remove: 'Usuń',
+    confirmItem: 'Usunąć tę pozycję?', confirmBlock: 'Usunąć cały blok?',
+    confirmCV: (name) => `Usunąć „${name}”? Tego nie da się cofnąć.`,
+    cvName: 'Moje CV', copySuffix: ' (kopia)',
+    noSave: 'Przeglądarka nie zapisuje danych. Zrób kopię zapasową przed zamknięciem strony.',
+    damaged: 'Nie udało się odczytać zapisanych danych. Wczytaj kopię zapasową.',
+    badBackup: 'To nie jest kopia z kreatora CV.',
+    rodo: 'Wyrażam zgodę na przetwarzanie moich danych osobowych w celu prowadzenia rekrutacji na aplikowane przeze mnie stanowisko, zgodnie z Rozporządzeniem Parlamentu Europejskiego i Rady (UE) 2016/679 (RODO).',
+    personal: { name: 'Imię i nazwisko', role: 'Stanowisko', email: 'E-mail', phone: 'Telefon', city: 'Miasto', link: 'Link (LinkedIn, portfolio)', summary: 'O mnie' },
+    example: {
+      personal: { name: 'Imię i nazwisko', role: 'Stanowisko', email: 'email@example.com', phone: 'Numer telefonu', city: 'Miasto', link: 'example.com/profil', summary: 'Kilka zdań o Tobie: czym się zajmujesz i czego szukasz.' },
+      experience: [{ title: 'Stanowisko', org: 'Nazwa firmy', date: 'Daty', text: 'Twoje zadanie lub osiągnięcie.\nKolejne zadanie lub osiągnięcie.' }],
+      projects: [{ title: 'Nazwa projektu', org: 'Technologie / rola', date: 'Daty', text: 'Co powstało w projekcie.' }],
+      education: [{ title: 'Nazwa uczelni', org: 'Kierunek', date: 'Daty', text: '' }],
+      skills: [{ title: 'Kategoria', text: 'Lista umiejętności' }, { title: 'Kategoria', text: 'Lista umiejętności' }],
+      languages: [{ title: 'Język', org: 'Poziom' }, { title: 'Język', org: 'Poziom' }]
+    },
+    text: 'Opis (każda linia to osobny punkt)',
+    types: {
+      experience: { label: 'Doświadczenie', fields: { title: 'Stanowisko', org: 'Firma', date: 'Daty' } },
+      projects: { label: 'Projekty', fields: { title: 'Nazwa projektu', org: 'Technologie / rola', date: 'Daty lub link' } },
+      education: { label: 'Wykształcenie', fields: { title: 'Uczelnia / szkoła', org: 'Kierunek', date: 'Daty', text: 'Opis' } },
+      skills: { label: 'Umiejętności', fields: { title: 'Kategoria', text: 'Lista' } },
+      languages: { label: 'Języki', fields: { title: 'Język', org: 'Poziom' } },
+      courses: { label: 'Kursy i certyfikaty', fields: { title: 'Nazwa', org: 'Organizator', date: 'Data' } },
+      custom: { label: 'Własny blok', fields: { title: 'Tytuł', text: 'Treść' } }
+    }
+  },
+  en: {
+    locale: 'en-GB',
+    ui: {
+      title: 'CV Builder', draft: 'draft',
+      addBlock: 'Add a section', rodoCheck: 'Add GDPR consent clause', pdf: 'Download PDF',
+      printHint: 'In the print window choose “Save as PDF”, A4 paper size, and turn on background printing.',
+      more: 'More: my CVs, design, backup', myCvs: 'My CVs', fileName: 'File name',
+      cvNew: 'New', cvCopy: 'Duplicate', cvDelete: 'Delete', cvExample: 'Example',
+      backupSave: 'Save a backup', backupLoad: 'Load a backup', look: 'Design'
+    },
+    personalTitle: 'Personal details', contact: 'Contact', addItem: '+ Add entry', blockName: 'Section name',
+    up: 'Move up', down: 'Move down', remove: 'Delete',
+    confirmItem: 'Delete this entry?', confirmBlock: 'Delete the whole section?',
+    confirmCV: (name) => `Delete “${name}”? This cannot be undone.`,
+    cvName: 'My CV', copySuffix: ' (copy)',
+    noSave: 'The browser is not saving your data. Save a backup before closing the page.',
+    damaged: 'Saved data could not be read. Load a backup.',
+    badBackup: 'This is not a CV Builder backup.',
+    rodo: 'I consent to the processing of my personal data for the purposes of the recruitment process for the position I am applying for, in accordance with Regulation (EU) 2016/679 of the European Parliament and of the Council (GDPR).',
+    personal: { name: 'Full name', role: 'Job title', email: 'E-mail', phone: 'Phone', city: 'City', link: 'Link (LinkedIn, portfolio)', summary: 'About me' },
+    example: {
+      personal: { name: 'First and last name', role: 'Job title', email: 'email@example.com', phone: 'Phone number', city: 'City', link: 'example.com/profile', summary: 'A few words about you: what you do and what you are looking for.' },
+      experience: [{ title: 'Job title', org: 'Company name', date: 'Dates', text: 'Your task or achievement.\nAnother task or achievement.' }],
+      projects: [{ title: 'Project name', org: 'Tools / role', date: 'Dates', text: 'What you made in the project.' }],
+      education: [{ title: 'University name', org: 'Field of study', date: 'Dates', text: '' }],
+      skills: [{ title: 'Category', text: 'List of skills' }, { title: 'Category', text: 'List of skills' }],
+      languages: [{ title: 'Language', org: 'Level' }, { title: 'Language', org: 'Level' }]
+    },
+    text: 'Description (each line is a bullet point)',
+    types: {
+      experience: { label: 'Experience', fields: { title: 'Job title', org: 'Company', date: 'Dates' } },
+      projects: { label: 'Projects', fields: { title: 'Project name', org: 'Tools / role', date: 'Dates or link' } },
+      education: { label: 'Education', fields: { title: 'University / school', org: 'Field of study', date: 'Dates', text: 'Description' } },
+      skills: { label: 'Skills', fields: { title: 'Category', text: 'List' } },
+      languages: { label: 'Languages', fields: { title: 'Language', org: 'Level' } },
+      courses: { label: 'Courses and certificates', fields: { title: 'Name', org: 'Provider', date: 'Date' } },
+      custom: { label: 'Custom section', fields: { title: 'Title', text: 'Content' } }
+    }
+  }
+};
+
+// Etykieta pola w edytorze. Długi „text” ma wspólny opis, o ile blok nie podaje własnego.
+const fieldLabel = (lang, type, key) => L[lang].types[type].fields[key] || L[lang].text;
 
 const $ = (id) => document.getElementById(id);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -34,29 +120,29 @@ function el(tag, props = {}, ...children) {
 /* ---------- Dane ---------- */
 
 const emptyItem = (type) => Object.fromEntries(TYPES[type].fields.map(([k]) => [k, '']));
-const newBlock = (type) => ({ id: uid(), type, title: TYPES[type].label, items: [emptyItem(type)] });
-const newCV = () => ({
-  id: uid(), name: 'Moje CV', template: 'granat', color: COLORS[0], rodo: true, updated: Date.now(),
+const newBlock = (type, lang) => ({ id: uid(), type, title: L[lang].types[type].label, items: [emptyItem(type)] });
+const newCV = (lang = 'pl', types = ['experience', 'education', 'skills', 'languages']) => ({
+  id: uid(), name: L[lang].cvName, lang, template: 'granat', color: COLORS[0], rodo: true, updated: Date.now(),
   personal: Object.fromEntries(PERSONAL.map(([k]) => [k, ''])),
-  blocks: ['experience', 'education', 'skills', 'languages'].map(newBlock)
+  blocks: types.map((type) => newBlock(type, lang))
 });
 
 // Czyści dane z pliku lub z pamięci, żeby uszkodzony wpis nie zepsuł aplikacji.
 function clean(raw) {
   const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
-  const cv = newCV();
+  const cv = newCV(raw.lang === 'en' ? 'en' : 'pl');
   cv.name = str(raw.name, 60) || cv.name;
   if (Object.hasOwn(TEMPLATES, raw.template)) cv.template = raw.template;
   if (COLORS.includes(raw.color)) cv.color = raw.color;
   cv.rodo = raw.rodo !== false;
   cv.updated = Number(raw.updated) || Date.now();
-  for (const [k, , , max] of PERSONAL) cv.personal[k] = str(raw.personal?.[k], max);
+  for (const [k, , max] of PERSONAL) cv.personal[k] = str(raw.personal?.[k], max);
   cv.blocks = (Array.isArray(raw.blocks) ? raw.blocks : [])
     .filter((b) => b && Object.hasOwn(TYPES, b.type))
     .map((b) => ({
       id: uid(), type: b.type, title: str(b.title, 40),
       items: (Array.isArray(b.items) ? b.items : []).map((it) =>
-        Object.fromEntries(TYPES[b.type].fields.map(([k, , , max]) => [k, str(it?.[k], max)])))
+        Object.fromEntries(TYPES[b.type].fields.map(([k, , max]) => [k, str(it?.[k], max)])))
     }));
   return cv;
 }
@@ -78,7 +164,7 @@ function load() {
   } catch (e) {
     // Nie nadpisujemy po cichu danych, których nie udało się odczytać.
     try { if (text) localStorage.setItem(KEY + '-damaged-' + Date.now(), text); } catch (_) { /* brak miejsca */ }
-    warn('Nie udało się odczytać zapisanych danych. Wczytaj kopię zapasową.');
+    warn(`${L.pl.damaged} / ${L.en.damaged}`);
   }
   const cv = newCV();
   return { cvs: [cv], current: cv.id };
@@ -86,12 +172,13 @@ function load() {
 
 let state = load();
 const current = () => state.cvs.find((c) => c.id === state.current) || state.cvs[0];
+const t = () => L[current().lang];
 
 function save() {
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch (e) {
-    warn('Przeglądarka nie zapisuje danych. Zrób kopię zapasową przed zamknięciem strony.');
+    warn(t().noSave);
   }
 }
 
@@ -104,7 +191,7 @@ function changed() {
 
 /* ---------- Edytor ---------- */
 
-function field(target, [key, label, kind, max]) {
+function field(target, [key, kind, max], label) {
   const input = el(kind === 'area' ? 'textarea' : 'input', { value: target[key], maxLength: max });
   input.dataset.key = key;
   input.addEventListener('input', () => { target[key] = input.value; changed(); });
@@ -126,25 +213,59 @@ function structural() {
   render();
 }
 
-function controls(list, i, what) {
+function controls(list, i, question) {
   const filled = () => Object.values(list[i].items ? Object.assign({}, ...list[i].items) : list[i]).some(Boolean);
   return [
-    button('↑', () => { move(list, i, -1); structural(); }, { disabled: i === 0, title: 'W górę' }),
-    button('↓', () => { move(list, i, 1); structural(); }, { disabled: i === list.length - 1, title: 'W dół' }),
+    button('↑', () => { move(list, i, -1); structural(); }, { disabled: i === 0, title: t().up }),
+    button('↓', () => { move(list, i, 1); structural(); }, { disabled: i === list.length - 1, title: t().down }),
     button('✕', () => {
-      if (filled() && !confirm(`Usunąć ${what}?`)) return;
+      if (filled() && !confirm(question)) return;
       list.splice(i, 1);
       structural();
-    }, { title: 'Usuń' })
+    }, { title: t().remove })
   ];
+}
+
+// Zmiana języka tłumaczy nazwy bloków, CV i słowa z przykładu tylko wtedy, gdy są jeszcze niezmienione.
+function setLang(lang) {
+  const cv = current();
+  const old = L[cv.lang];
+  const { example } = L[lang];
+  for (const [k] of PERSONAL) {
+    if (cv.personal[k] === old.example.personal[k]) cv.personal[k] = example.personal[k];
+  }
+  for (const block of cv.blocks) {
+    for (const item of block.items) {
+      for (const [k] of TYPES[block.type].fields) {
+        const i = (old.example[block.type] || []).findIndex((x) => x[k] && x[k] === item[k]);
+        if (i >= 0) item[k] = example[block.type][i][k];
+      }
+    }
+  }
+  if (cv.name === old.cvName) cv.name = L[lang].cvName;
+  else if (cv.name === old.ui.cvExample) cv.name = L[lang].ui.cvExample;
+  for (const block of cv.blocks) {
+    if (block.title === old.types[block.type].label) block.title = L[lang].types[block.type].label;
+  }
+  cv.lang = lang;
+  structural();
 }
 
 function buildEditor() {
   const cv = current();
+  const text = t();
   state.current = cv.id;
 
+  document.documentElement.lang = cv.lang;
+  document.title = text.ui.title;
+  for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = text.ui[node.dataset.i18n];
+  if ($('lang')) {
+    $('lang').replaceChildren(...Object.entries(LANGS).map(([id, label]) =>
+      button(label, () => setLang(id), { className: id === cv.lang ? 'on' : '' })));
+  }
+
   $('cv-select').replaceChildren(...[...state.cvs].sort((a, b) => b.updated - a.updated).map((c) =>
-    el('option', { value: c.id, selected: c.id === cv.id, textContent: `${c.name} · ${new Date(c.updated).toLocaleDateString('pl-PL')}` })));
+    el('option', { value: c.id, selected: c.id === cv.id, textContent: `${c.name} · ${new Date(c.updated).toLocaleDateString(text.locale)}` })));
   $('cv-name').value = cv.name;
   $('rodo').checked = cv.rodo;
 
@@ -156,19 +277,23 @@ function buildEditor() {
     return b;
   }));
 
-  $('personal').replaceChildren(el('h2', { textContent: 'Dane osobowe' }), ...PERSONAL.map((f) => field(cv.personal, f)));
+  $('personal').replaceChildren(el('h2', { textContent: text.personalTitle }),
+    ...PERSONAL.map((f) => field(cv.personal, f, text.personal[f[0]])));
 
   $('blocks').replaceChildren(...cv.blocks.map((block, bi) => {
-    const title = el('input', { value: block.title, maxLength: 40, ariaLabel: 'Nazwa bloku' });
+    const title = el('input', { value: block.title, maxLength: 40, ariaLabel: text.blockName });
     title.addEventListener('input', () => { block.title = title.value; changed(); });
     const items = block.items.map((item, ii) => el('div', { className: 'item' },
-      el('div', { className: 'row' }, ...controls(block.items, ii, 'tę pozycję')),
-      ...TYPES[block.type].fields.map((f) => field(item, f))));
+      el('div', { className: 'row' }, ...controls(block.items, ii, text.confirmItem)),
+      ...TYPES[block.type].fields.map((f) => field(item, f, fieldLabel(cv.lang, block.type, f[0])))));
     return el('div', { className: 'block' },
-      el('div', { className: 'block-head' }, title, ...controls(cv.blocks, bi, 'cały blok')),
+      el('div', { className: 'block-head' }, title, ...controls(cv.blocks, bi, text.confirmBlock)),
       ...items,
-      button('+ Dodaj pozycję', () => { block.items.push(emptyItem(block.type)); structural(); }));
+      button(text.addItem, () => { block.items.push(emptyItem(block.type)); structural(); }));
   }));
+
+  $('add-block').replaceChildren(...Object.keys(TYPES).map((type) =>
+    button('+ ' + text.types[type].label, () => { cv.blocks.push(newBlock(type, cv.lang)); structural(); })));
 }
 
 /* ---------- Podgląd ---------- */
@@ -202,6 +327,7 @@ function contactUnits(p, className) {
 
 function content(cv) {
   const p = cv.personal;
+  const text = L[cv.lang];
   const sidebar = SIDEBAR.includes(cv.template);
   const main = [];
   const side = [];
@@ -212,7 +338,7 @@ function content(cv) {
   if (sidebar) {
     main.push(...identity, ...summary);
     const contacts = contactUnits(p, 'contact');
-    if (contacts.length) side.push(unit('h2', 'sec', 'Kontakt', true), ...contacts);
+    if (contacts.length) side.push(unit('h2', 'sec', text.contact, true), ...contacts);
   } else {
     head.push(...identity);
     const contacts = contactUnits(p, 'contact-inline');
@@ -222,7 +348,7 @@ function content(cv) {
   for (const block of cv.blocks) {
     (sidebar && TYPES[block.type].side ? side : main).push(...blockUnits(block));
   }
-  if (cv.rodo) main.push(unit('div', 'rodo', RODO));
+  if (cv.rodo) main.push(unit('div', 'rodo', text.rodo));
   return { head, main, side };
 }
 
@@ -283,31 +409,26 @@ function addCV(cv) {
   structural();
 }
 
-const EXAMPLE = {
-  name: 'Przykład', template: 'granat',
-  personal: { name: 'Anna Przykładowa', role: 'Junior Marketing Specialist', email: 'anna@example.com', phone: '000 000 000', city: 'Poznań', link: 'example.com/anna', summary: 'To przykładowe CV. Pokazuje, jak wygląda wypełniony szablon.' },
-  blocks: [
-    { type: 'experience', title: 'Doświadczenie', items: [{ title: 'Stażystka ds. marketingu', org: 'Firma Przykładowa', date: '2025', text: 'Przygotowywałam posty i grafiki.\nProwadziłam kalendarz publikacji.' }] },
-    { type: 'projects', title: 'Projekty', items: [{ title: 'Strona koła naukowego', org: 'Figma', date: '2025', text: 'Zaprojektowałam układ i treści.' }] },
-    { type: 'education', title: 'Wykształcenie', items: [{ title: 'Uczelnia Przykładowa', org: 'Zarządzanie', date: '2023–2026', text: '' }] },
-    { type: 'skills', title: 'Umiejętności', items: [{ title: 'Grafika', text: 'Figma, Canva' }, { title: 'Analiza', text: 'Arkusze Google' }] },
-    { type: 'languages', title: 'Języki', items: [{ title: 'Polski', org: 'ojczysty' }, { title: 'Angielski', org: 'B1' }] }
-  ]
-};
-
-$('add-block').replaceChildren(...Object.entries(TYPES).map(([type, t]) =>
-  button('+ ' + t.label, () => { current().blocks.push(newBlock(type)); structural(); })));
 $('cv-select').addEventListener('change', (e) => { state.current = e.target.value; save(); buildEditor(); render(); });
 $('cv-name').addEventListener('input', (e) => { current().name = e.target.value; changed(); });
 $('cv-name').addEventListener('change', buildEditor);
 $('rodo').addEventListener('change', (e) => { current().rodo = e.target.checked; changed(); });
-$('cv-new').onclick = () => addCV(newCV());
-$('cv-copy').onclick = () => addCV({ ...clean(current()), name: (current().name + ' (kopia)').slice(0, 60), updated: Date.now() });
-$('cv-example').onclick = () => addCV(clean(EXAMPLE));
+$('cv-new').onclick = () => addCV(newCV(current().lang));
+$('cv-copy').onclick = () => addCV({ ...clean(current()), name: (current().name + t().copySuffix).slice(0, 60), updated: Date.now() });
+// Przykład: wypełnione CV z ogólnymi słowami zamiast danych, żeby było widać, co gdzie wpisać.
+$('cv-example').onclick = () => {
+  const { lang } = current();
+  const { personal, ...items } = L[lang].example;
+  addCV(clean({
+    name: t().ui.cvExample, lang, personal,
+    blocks: Object.entries(items).map(([type, list]) => ({ type, title: L[lang].types[type].label, items: list }))
+  }));
+};
 $('cv-delete').onclick = () => {
-  if (!confirm(`Usunąć „${current().name}”? Tego nie da się cofnąć.`)) return;
+  if (!confirm(t().confirmCV(current().name))) return;
+  const { lang } = current();
   state.cvs = state.cvs.filter((c) => c.id !== current().id);
-  if (!state.cvs.length) state.cvs.push(newCV());
+  if (!state.cvs.length) state.cvs.push(newCV(lang));
   state.current = state.cvs[0].id;
   structural();
 };
@@ -334,7 +455,7 @@ $('backup-file').addEventListener('change', async (e) => {
   try {
     importBackup(await file.text());
   } catch (err) {
-    alert('To nie jest kopia z kreatora CV.');
+    alert(t().badBackup);
   }
   e.target.value = '';
 });
@@ -346,7 +467,7 @@ $('pdf').onclick = () => {
   window.print();
 };
 window.addEventListener('beforeprint', () => { document.title = current().name || 'CV'; });
-window.addEventListener('afterprint', () => { document.title = 'Kreator CV'; });
+window.addEventListener('afterprint', () => { document.title = t().ui.title; });
 window.addEventListener('resize', fit);
 window.addEventListener('pagehide', save);
 

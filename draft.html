@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kreator CV</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="draft.css">
+</head>
+<body>
+<!-- Чорновик інтерфейсу: CV ліворуч, поля праворуч. Логіка та сама, що в index.html (app.js). -->
+<div id="editor">
+  <h1><span data-i18n="title">Kreator CV</span> <small data-i18n="draft">szkic</small></h1>
+  <div id="lang" class="row"></div>
+  <p id="warning" hidden></p>
+
+  <section id="personal"><h2>Dane osobowe</h2></section>
+
+  <div id="blocks"></div>
+
+  <section>
+    <h2 data-i18n="addBlock">Dodaj blok</h2>
+    <div id="add-block" class="row"></div>
+    <label class="check"><input type="checkbox" id="rodo"> <span data-i18n="rodoCheck">Dodaj klauzulę RODO</span></label>
+  </section>
+
+  <button id="pdf" class="primary" data-i18n="pdf">Pobierz PDF</button>
+  <p class="hint" data-i18n="printHint"></p>
+
+  <details>
+    <summary data-i18n="more">Więcej: moje CV, wygląd, kopia zapasowa</summary>
+    <section>
+      <label><span data-i18n="myCvs">Moje CV</span> <select id="cv-select"></select></label>
+      <label><span data-i18n="fileName">Nazwa pliku</span> <input id="cv-name" maxlength="60"></label>
+      <div class="row">
+        <button id="cv-new" data-i18n="cvNew">Nowe</button>
+        <button id="cv-copy" data-i18n="cvCopy">Kopiuj</button>
+        <button id="cv-delete" data-i18n="cvDelete">Usuń</button>
+        <button id="cv-example" data-i18n="cvExample">Przykład</button>
+      </div>
+      <div class="row">
+        <button id="backup-save" data-i18n="backupSave">Zapisz kopię zapasową</button>
+        <button id="backup-load" data-i18n="backupLoad">Wczytaj kopię</button>
+        <input id="backup-file" type="file" accept=".json,application/json" hidden>
+      </div>
+    </section>
+    <section>
+      <h2 data-i18n="look">Wygląd</h2>
+      <div id="templates" class="row"></div>
+      <div id="colors" class="row"></div>
+    </section>
+  </details>
+</div>
+
+<div id="preview"><div id="pages"></div></div>
+
+<script src="app.js"></script>
+</body>
+</html>
