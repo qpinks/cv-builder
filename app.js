@@ -30,7 +30,7 @@ const L = {
       title: 'Kreator CV', draft: 'szkic',
       addBlock: 'Dodaj blok', rodoCheck: 'Dodaj klauzulę RODO', pdf: 'Pobierz PDF',
       printHint: 'W oknie drukowania wybierz „Zapisz jako PDF”, rozmiar A4 i włącz drukowanie tła.',
-      more: 'Więcej: moje CV, wygląd, kopia zapasowa', myCvs: 'Moje CV', fileName: 'Nazwa pliku',
+      more: 'Więcej: moje CV, wygląd, kopia zapasowa', myCvs: 'Moje CV', fileName: 'Nazwa na liście CV',
       cvNew: 'Nowe', cvCopy: 'Kopiuj', cvDelete: 'Usuń', cvExample: 'Przykład',
       backupSave: 'Zapisz kopię zapasową', backupLoad: 'Wczytaj kopię', look: 'Wygląd'
     },
@@ -69,7 +69,7 @@ const L = {
       title: 'CV Builder', draft: 'draft',
       addBlock: 'Add a section', rodoCheck: 'Add GDPR consent clause', pdf: 'Download PDF',
       printHint: 'In the print window choose “Save as PDF”, A4 paper size, and turn on background printing.',
-      more: 'More: my CVs, design, backup', myCvs: 'My CVs', fileName: 'File name',
+      more: 'More: my CVs, design, backup', myCvs: 'My CVs', fileName: 'Name in CV list',
       cvNew: 'New', cvCopy: 'Duplicate', cvDelete: 'Delete', cvExample: 'Example',
       backupSave: 'Save a backup', backupLoad: 'Load a backup', look: 'Design'
     },
@@ -257,7 +257,6 @@ function buildEditor() {
   state.current = cv.id;
 
   document.documentElement.lang = cv.lang;
-  document.title = text.ui.title;
   for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = text.ui[node.dataset.i18n];
   if ($('lang')) {
     $('lang').replaceChildren(...Object.entries(LANGS).map(([id, label]) =>
@@ -382,8 +381,17 @@ function flow(cv, units, column) {
   }
 }
 
+// Tytuł strony to nazwa, którą przeglądarka proponuje dla PDF: „CV Imię Nazwisko - Stanowisko”.
+// Ustawiany przy każdej zmianie, bo Safari potrafi przywrócić stary tytuł, zanim zapisze plik.
+function fileName(cv) {
+  const tidy = (s) => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const who = [cv.personal.name, cv.personal.role].map(tidy).filter(Boolean).join(' - ');
+  return who ? `CV ${who}` : tidy(cv.name) || 'CV';
+}
+
 function render() {
   const cv = current();
+  document.title = fileName(cv);
   const { head, main, side } = content(cv);
   $('pages').replaceChildren();
   addPage(cv, head);
@@ -466,8 +474,6 @@ $('pdf').onclick = () => {
   render();
   window.print();
 };
-window.addEventListener('beforeprint', () => { document.title = current().name || 'CV'; });
-window.addEventListener('afterprint', () => { document.title = t().ui.title; });
 window.addEventListener('resize', fit);
 window.addEventListener('pagehide', save);
 
