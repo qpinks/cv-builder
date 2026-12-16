@@ -1,11 +1,111 @@
 /* Чорновик: CV ліворуч, поля праворуч. Тільки для екрана, друк лишається як у styles.css. */
-h1 small { font-size: 12px; font-weight: 400; color: #6b7483; }
-details { margin-top: 14px; }
-summary { cursor: pointer; color: #596273; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#reset { flex: none; padding: 8px 16px; border-radius: 999px; }
+#reset::before { content: "↺ "; }
+
+/* Jeden panel pod CV: wygląd i wersje */
+#tools { flex: none; width: 100%; max-width: 640px; margin: 14px auto 0; border: 1px solid #dde2e9; border-radius: 24px; padding: 12px 14px; background: #fff; }
+#tools button { border-radius: 999px; }
+.design, .saved { display: flex; align-items: center; gap: 8px; }
+.saved { justify-content: space-between; margin-top: 10px; padding-top: 10px; border-top: 1px solid #eceff4; }
+#tools .row { flex: 1; margin: 0; }
+#tools .row button { padding: 4px 10px; }
+#save-open { padding: 7px 18px; border-color: #14365c; color: #14365c; font-weight: 600; }
+
+/* dwa okrągłe przyciski z menu: kolor i teczka z wersjami */
+#palette, #versions { position: relative; flex: none; margin: 0; }
+#palette.off summary { opacity: .4; cursor: default; }
+#palette summary, #versions summary { width: 34px; height: 34px; border-radius: 50%; cursor: pointer; list-style: none; }
+#palette summary::-webkit-details-marker, #versions summary::-webkit-details-marker { display: none; }
+#palette summary { display: block; border: 3px solid #fff; box-shadow: 0 0 0 1px #c9d0da; }
+#versions summary { display: grid; place-items: center; border: 1px solid #c9d0da; background: #f7f8fa; color: #3d4656; }
+#versions summary:hover { background: #eceff4; }
+#versions[open] summary { border-color: #14365c; background: #14365c; color: #fff; }
+#colors { position: absolute; z-index: 5; right: -4px; bottom: calc(100% + 8px); display: grid; grid-template-columns: repeat(4, 28px); gap: 9px; padding: 11px; background: #fff; border: 1px solid #dde2e9; border-radius: 18px; box-shadow: 0 10px 28px rgba(0,0,0,.16); }
+#tools .swatch { width: 28px; height: 28px; padding: 0; border-radius: 50%; }
+
+#version-list { position: absolute; z-index: 5; right: -2px; bottom: calc(100% + 8px); width: 320px; max-height: 260px; overflow-y: auto; padding: 5px; background: #fff; border: 1px solid #c9d0da; border-radius: 18px; box-shadow: 0 10px 28px rgba(0,0,0,.16); }
+.version { display: flex; align-items: center; gap: 4px; border-radius: 14px; }
+.version:hover, .version.on { background: #eef1f5; }
+.version .pick { flex: 1; min-width: 0; border: 0; background: none; text-align: left; }
+.version .pick > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.version .pick small { font-size: 12px; color: #6b7483; }
+.version .trash { position: relative; display: flex; border: 0; background: none; padding: 6px; color: #7b8391; }
+.version .trash:hover, .version .trash:focus-visible { background: #fde8ec; color: #d6455f; }
+.trash:hover::after, .trash:focus-visible::after { content: attr(data-tip); position: absolute; right: calc(100% + 6px); top: 50%; transform: translateY(-50%); padding: 3px 8px; border-radius: 999px; background: #fde8ec; color: #b3304a; font-size: 12px; white-space: nowrap; }
+
+/* Okno „Zapisz wersję” na środku ekranu */
+#save-dialog { margin: auto; width: min(420px, calc(100vw - 32px)); padding: 0; border: 0; color: inherit; box-shadow: 0 24px 60px rgba(0,0,0,.28); border-radius: 24px; }
+#save-dialog::backdrop { background: rgba(12,16,24,.45); }
+#version-add { padding: 22px; }
+#version-add h2 { font-size: 17px; margin-bottom: 14px; }
+#version-add input { border-radius: 999px; padding: 9px 16px; }
+#version-add textarea { border-radius: 18px; padding: 9px 16px; }
+#version-add .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+#version-add .actions button { border-radius: 999px; padding: 8px 18px; }
+
+/* Zapisana wersja w locie do teczki (card.js): miniatura 240 × 339 składa się na pół. */
+.fly { position: fixed; top: 0; left: 0; z-index: 20; width: 240px; height: 339.2px; perspective: 900px; transform-origin: 50% 75%; pointer-events: none; }
+.fly-bottom, .fly-flap { position: absolute; left: 0; width: 240px; height: 169.6px; }
+.fly-bottom { top: 169.6px; }
+.fly-flap { top: 0; transform-origin: 50% 100%; transform-style: preserve-3d; }
+.fly-face { position: absolute; inset: 0; overflow: hidden; background: #fff; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.fly-face::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px rgba(20,54,92,.55); }
+.fly-back { background: #e3e6ec; transform: rotateX(180deg); } /* spód kartki */
+.fly .page { position: absolute; top: 0; left: 0; margin: 0; box-shadow: none; transform: scale(.30227); transform-origin: top left; }
+.fly-bottom .page { top: -169.6px; }
+
+/* „Dodaj blok”: jeden przycisk, po kliknięciu wybór bloku */
+#adder { margin-top: 12px; }
+#adder summary { display: block; padding: 12px; border: 1.5px dashed #c9d0da; border-radius: 999px; text-align: center; font-weight: 600; color: #14365c; cursor: pointer; list-style: none; }
+#adder summary::-webkit-details-marker { display: none; }
+#adder summary::before { content: "+ "; }
+#adder summary:hover { background: #f7f8fa; }
+#add-block { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; padding: 12px; border: 1px solid #dde2e9; border-radius: 24px; }
+#rodo-box label { margin: 0; font-size: 13px; }
+
+/* Jednolite zaokrąglenia jak w panelu pod CV: karty 24 px, przyciski i pola całkiem okrągłe */
+#editor section, #editor .block { border-radius: 24px; padding: 16px; }
+#editor button, #editor input:not([type=checkbox]) { border-radius: 999px; }
+#editor input:not([type=checkbox]) { padding-left: 14px; padding-right: 14px; }
+#editor textarea { border-radius: 18px; padding: 9px 14px; }
+#warning { border-radius: 18px; }
+.block-head button, .link-row button { flex: none; width: 36px; height: 36px; padding: 0; }
 
 @media screen and (min-width: 801px) {
-  #preview { order: -1; flex: none; width: clamp(340px, 40vw, 560px); border-right: 1px solid #dde2e9; overflow-x: hidden; }
+  #preview { order: -1; flex: none; width: 50%; display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid #dde2e9; }
+  #stage { position: relative; flex: 1; min-height: 0; }
+  #pages { position: absolute; top: 0; left: 0; display: flex; gap: 20px; width: max-content; }
+  #pages .page { margin: 0; flex: none; }
   #editor { flex: 1; width: auto; border-right: 0; padding: 24px; }
   #editor > * { max-width: 640px; margin-left: auto; margin-right: auto; }
   #editor > button.primary { display: block; }
+}
+
+/* „Żywa” kartka (card.js): przechył za myszką, miękkie światło i powiększenie po kliknięciu */
+#preview .page { cursor: zoom-in; transition: transform .45s ease, box-shadow .45s ease; }
+#preview .page.tilt { transition: transform .08s linear, box-shadow .45s ease; box-shadow: 0 22px 46px rgba(0,0,0,.24); }
+/* Jedno miękkie światło w dwóch warstwach, które przesuwają się razem, więc nic się na siebie nie nakłada:
+   ::before (soft-light) pogłębia i lekko rozjaśnia kolory, białego papieru i białych liter nie rusza;
+   ::after (multiply) daje delikatny cień na białym papierze. */
+#preview .page::before, #preview .page::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity .5s ease;
+  background-size: 260% 100%; background-position: calc(80% - var(--gx, 50%) * .6) 0; background-repeat: no-repeat; }
+#preview .page::before { mix-blend-mode: soft-light;
+  background-image: linear-gradient(112deg, rgba(0,0,0,.6) 20%, rgba(0,0,0,.5) 29%, rgba(0,0,0,.34) 37%, rgba(60,44,30,.16) 44%, rgba(255,255,255,.22) 50%, rgba(30,38,70,.16) 56%, rgba(0,0,0,.34) 63%, rgba(0,0,0,.5) 71%, rgba(0,0,0,.6) 80%); }
+#preview .page::after { mix-blend-mode: multiply;
+  background-image: linear-gradient(112deg, #dfdfe5 20%, #e4e4ea 29%, #edecf1 37%, #f9f7f6 44%, #fff 50%, #f7f8fb 56%, #ecedf2 63%, #e4e4ea 71%, #dfdfe5 80%); }
+#preview .page.tilt::before, #preview .page.tilt::after { opacity: 1; }
+
+#zoom { position: fixed; inset: 0; z-index: 10; overflow: auto; padding: 24px; background: rgba(12,16,24,.82); cursor: zoom-out; }
+#zoom[hidden] { display: none; }
+.zoom-frame { margin: 0 auto; overflow: hidden; }
+.zoom-pages { width: 794px; transform-origin: top left; }
+.zoom-pages .page { cursor: default; }
+.zoom-close { position: fixed; top: 14px; right: 20px; width: 38px; height: 38px; border-radius: 50%; font-size: 16px; }
+
+@media print {
+  #zoom, #tools, .fly { display: none; }
+  #pages { margin: 0 !important; }
+  #preview .page { transform: none !important; box-shadow: none; }
+  #preview .page::before, #preview .page::after { display: none; }
 }

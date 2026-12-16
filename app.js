@@ -1,11 +1,14 @@
 'use strict';
 
 const KEY = 'cv-builder-v1';
-const TEMPLATES = { granat: 'Granat', duet: 'Duet', klasyk: 'Klasyk', pasek: 'Pasek', minimal: 'Minimal', kula: 'ASCII Kula', bloki: 'ASCII Bloki' };
+const TEMPLATES = ['granat', 'duet', 'klasyk', 'pasek', 'minimal', 'kula', 'bloki']; // nazwy są w L
 const SIDEBAR = ['granat', 'duet'];
-const MONO = ['kula', 'bloki']; // czarno-białe szablony ASCII, bez wyboru koloru
-const COLORS = ['#14365c', '#1f5c4a', '#6b2737', '#45336b', '#2b2f36'];
+const MONO = ['kula', 'bloki']; // czarno-białe szablony ze znaków, bez wyboru koloru
+const COLORS = ['#14365c', '#1f5c4a', '#6b2737', '#45336b', '#2b2f36',
+  '#1d4ed8', '#0f5e6e', '#3f5a1d', '#7a4a12', '#9a3412', '#8a2f5a', '#111111'];
 const LANGS = { pl: 'Polski', en: 'English' };
+const MAX_LINKS = 5; // dodatkowe linki poza pierwszym
+const LINK_STUB = 'example.com/portfolio';
 
 // Pola: [klucz, typ, limit znaków]. Limity pilnują, żeby układ się nie rozsypał. Nazwy pól są w L.
 const PERSONAL = [['name', 'input', 50], ['role', 'input', 80], ['email', 'input', 60], ['phone', 'input', 30],
@@ -23,26 +26,27 @@ const TYPES = {
 
 /* ---------- Teksty w obu językach ---------- */
 
-// personal i fields to etykiety w edytorze, example to treść przycisku „Przykład”.
+// personal i fields to etykiety w edytorze. example to słowa-zaślepki w nowym CV i nowych blokach, tłumaczone przy zmianie języka.
 const L = {
   pl: {
     locale: 'pl-PL',
+    templates: { granat: 'Panel', duet: 'Duet', klasyk: 'Klasyk', pasek: 'Pasek', minimal: 'Minimal', kula: '# Kula', bloki: '# Bloki' },
     ui: {
-      title: 'Kreator CV', draft: 'szkic',
+      title: 'Kreator CV', reset: 'Zresetuj szablon',
       addBlock: 'Dodaj blok', rodoCheck: 'Dodaj klauzulę RODO', pdf: 'Pobierz PDF',
       printHint: 'W oknie drukowania wybierz „Zapisz jako PDF”, rozmiar A4 i włącz drukowanie tła.',
-      more: 'Więcej: moje CV, wygląd, kopia zapasowa', myCvs: 'Moje CV', fileName: 'Nazwa na liście CV',
-      cvNew: 'Nowe', cvCopy: 'Kopiuj', cvDelete: 'Usuń', cvExample: 'Przykład',
-      backupSave: 'Zapisz kopię zapasową', backupLoad: 'Wczytaj kopię', look: 'Wygląd'
+      saveVersion: 'Zapisz wersję', versionName: 'Nazwa', versionNote: 'Opis (nieobowiązkowy)', cancel: 'Anuluj', confirmSave: 'Zapisz',
+      color: 'Kolor', myCvs: 'Moje CV', fileName: 'Nazwa na liście CV',
+      cvCopy: 'Kopiuj', cvDelete: 'Usuń', look: 'Wygląd'
     },
-    personalTitle: 'Dane osobowe', contact: 'Kontakt', addItem: '+ Dodaj pozycję', blockName: 'Nazwa bloku',
+    personalTitle: 'Dane osobowe', contact: 'Kontakt', addItem: '+ Dodaj pozycję', blockName: 'Nazwa bloku', addLink: '+ Dodaj link', bwOnly: 'Ten szablon jest czarno-biały',
+    confirmReset: (name) => `Zresetować „${name}”? Wpisane w tej wersji dane zastąpią teksty przykładowe.`,
     up: 'W górę', down: 'W dół', remove: 'Usuń',
     confirmItem: 'Usunąć tę pozycję?', confirmBlock: 'Usunąć cały blok?',
     confirmCV: (name) => `Usunąć „${name}”? Tego nie da się cofnąć.`,
     cvName: 'Moje CV', copySuffix: ' (kopia)',
-    noSave: 'Przeglądarka nie zapisuje danych. Zrób kopię zapasową przed zamknięciem strony.',
-    damaged: 'Nie udało się odczytać zapisanych danych. Wczytaj kopię zapasową.',
-    badBackup: 'To nie jest kopia z kreatora CV.',
+    noSave: 'Przeglądarka nie zapisuje danych. Pobierz PDF przed zamknięciem strony.',
+    damaged: 'Nie udało się odczytać zapisanych danych.',
     rodo: 'Wyrażam zgodę na przetwarzanie moich danych osobowych w celu prowadzenia rekrutacji na aplikowane przeze mnie stanowisko, zgodnie z Rozporządzeniem Parlamentu Europejskiego i Rady (UE) 2016/679 (RODO).',
     personal: { name: 'Imię i nazwisko', role: 'Stanowisko', email: 'E-mail', phone: 'Telefon', city: 'Miasto', link: 'Link (LinkedIn, portfolio)', summary: 'O mnie' },
     example: {
@@ -51,7 +55,9 @@ const L = {
       projects: [{ title: 'Nazwa projektu', org: 'Technologie / rola', date: 'Daty', text: 'Co powstało w projekcie.' }],
       education: [{ title: 'Nazwa uczelni', org: 'Kierunek', date: 'Daty', text: '' }],
       skills: [{ title: 'Kategoria', text: 'Lista umiejętności' }, { title: 'Kategoria', text: 'Lista umiejętności' }],
-      languages: [{ title: 'Język', org: 'Poziom' }, { title: 'Język', org: 'Poziom' }]
+      languages: [{ title: 'Język', org: 'Poziom' }, { title: 'Język', org: 'Poziom' }],
+      courses: [{ title: 'Nazwa kursu', org: 'Organizator', date: 'Data' }],
+      custom: [{ title: 'Tytuł', text: 'Treść' }]
     },
     text: 'Opis (każda linia to osobny punkt)',
     types: {
@@ -66,22 +72,23 @@ const L = {
   },
   en: {
     locale: 'en-GB',
+    templates: { granat: 'Sidebar', duet: 'Duo', klasyk: 'Classic', pasek: 'Stripe', minimal: 'Minimal', kula: '# Sphere', bloki: '# Blocks' },
     ui: {
-      title: 'CV Builder', draft: 'draft',
+      title: 'CV Builder', reset: 'Reset template',
       addBlock: 'Add a section', rodoCheck: 'Add GDPR consent clause', pdf: 'Download PDF',
       printHint: 'In the print window choose “Save as PDF”, A4 paper size, and turn on background printing.',
-      more: 'More: my CVs, design, backup', myCvs: 'My CVs', fileName: 'Name in CV list',
-      cvNew: 'New', cvCopy: 'Duplicate', cvDelete: 'Delete', cvExample: 'Example',
-      backupSave: 'Save a backup', backupLoad: 'Load a backup', look: 'Design'
+      saveVersion: 'Save version', versionName: 'Name', versionNote: 'Description (optional)', cancel: 'Cancel', confirmSave: 'Save',
+      color: 'Colour', myCvs: 'My CVs', fileName: 'Name in CV list',
+      cvCopy: 'Duplicate', cvDelete: 'Delete', look: 'Design'
     },
-    personalTitle: 'Personal details', contact: 'Contact', addItem: '+ Add entry', blockName: 'Section name',
+    personalTitle: 'Personal details', contact: 'Contact', addItem: '+ Add entry', blockName: 'Section name', addLink: '+ Add link', bwOnly: 'This template is black and white',
+    confirmReset: (name) => `Reset “${name}”? What you typed in this version will be replaced with example text.`,
     up: 'Move up', down: 'Move down', remove: 'Delete',
     confirmItem: 'Delete this entry?', confirmBlock: 'Delete the whole section?',
     confirmCV: (name) => `Delete “${name}”? This cannot be undone.`,
     cvName: 'My CV', copySuffix: ' (copy)',
-    noSave: 'The browser is not saving your data. Save a backup before closing the page.',
-    damaged: 'Saved data could not be read. Load a backup.',
-    badBackup: 'This is not a CV Builder backup.',
+    noSave: 'The browser is not saving your data. Download the PDF before closing the page.',
+    damaged: 'Saved data could not be read.',
     rodo: 'I consent to the processing of my personal data for the purposes of the recruitment process for the position I am applying for, in accordance with Regulation (EU) 2016/679 of the European Parliament and of the Council (GDPR).',
     personal: { name: 'Full name', role: 'Job title', email: 'E-mail', phone: 'Phone', city: 'City', link: 'Link (LinkedIn, portfolio)', summary: 'About me' },
     example: {
@@ -90,7 +97,9 @@ const L = {
       projects: [{ title: 'Project name', org: 'Tools / role', date: 'Dates', text: 'What you made in the project.' }],
       education: [{ title: 'University name', org: 'Field of study', date: 'Dates', text: '' }],
       skills: [{ title: 'Category', text: 'List of skills' }, { title: 'Category', text: 'List of skills' }],
-      languages: [{ title: 'Language', org: 'Level' }, { title: 'Language', org: 'Level' }]
+      languages: [{ title: 'Language', org: 'Level' }, { title: 'Language', org: 'Level' }],
+      courses: [{ title: 'Course name', org: 'Provider', date: 'Date' }],
+      custom: [{ title: 'Title', text: 'Content' }]
     },
     text: 'Description (each line is a bullet point)',
     types: {
@@ -121,10 +130,13 @@ function el(tag, props = {}, ...children) {
 /* ---------- Dane ---------- */
 
 const emptyItem = (type) => Object.fromEntries(TYPES[type].fields.map(([k]) => [k, '']));
-const newBlock = (type, lang) => ({ id: uid(), type, title: L[lang].types[type].label, items: [emptyItem(type)] });
+// Nowy blok i nowa pozycja dostają słowa-zaślepki, żeby od razu było je widać na kartce.
+const stubItem = (type, lang, i = 0) => ({ ...emptyItem(type), ...L[lang].example[type][i] });
+const newBlock = (type, lang) => ({ id: uid(), type, title: L[lang].types[type].label, items: L[lang].example[type].map((_, i) => stubItem(type, lang, i)) });
 const newCV = (lang = 'pl', types = ['experience', 'education', 'skills', 'languages']) => ({
-  id: uid(), name: L[lang].cvName, lang, template: 'granat', color: COLORS[0], rodo: true, updated: Date.now(),
-  personal: Object.fromEntries(PERSONAL.map(([k]) => [k, ''])),
+  id: uid(), name: L[lang].cvName, note: '', lang, template: 'granat', color: COLORS[0], rodo: true, updated: Date.now(),
+  personal: { ...L[lang].example.personal },
+  links: [],
   blocks: types.map((type) => newBlock(type, lang))
 });
 
@@ -133,11 +145,13 @@ function clean(raw) {
   const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
   const cv = newCV(raw.lang === 'en' ? 'en' : 'pl');
   cv.name = str(raw.name, 60) || cv.name;
-  if (Object.hasOwn(TEMPLATES, raw.template)) cv.template = raw.template;
+  cv.note = str(raw.note, 200);
+  if (TEMPLATES.includes(raw.template)) cv.template = raw.template;
   if (COLORS.includes(raw.color)) cv.color = raw.color;
   cv.rodo = raw.rodo !== false;
   cv.updated = Number(raw.updated) || Date.now();
   for (const [k, , max] of PERSONAL) cv.personal[k] = str(raw.personal?.[k], max);
+  cv.links = (Array.isArray(raw.links) ? raw.links : []).slice(0, MAX_LINKS).map((link) => str(link, 90));
   cv.blocks = (Array.isArray(raw.blocks) ? raw.blocks : [])
     .filter((b) => b && Object.hasOwn(TYPES, b.type))
     .map((b) => ({
@@ -196,7 +210,14 @@ function field(target, [key, kind, max], label) {
   const input = el(kind === 'area' ? 'textarea' : 'input', { value: target[key], maxLength: max });
   input.dataset.key = key;
   input.addEventListener('input', () => { target[key] = input.value; changed(); });
+  // Kliknięta zaślepka zaznacza się cała, więc wystarczy zacząć pisać.
+  input.addEventListener('click', () => { if (isStub(input.value)) input.select(); });
   return el('label', {}, label, input);
+}
+
+function isStub(value) {
+  const { personal, ...blocks } = t().example;
+  return value === LINK_STUB || value !== '' && [personal, ...Object.values(blocks).flat()].some((x) => Object.values(x).includes(value));
 }
 
 function button(text, onclick, props = {}) {
@@ -244,12 +265,24 @@ function setLang(lang) {
     }
   }
   if (cv.name === old.cvName) cv.name = L[lang].cvName;
-  else if (cv.name === old.ui.cvExample) cv.name = L[lang].ui.cvExample;
   for (const block of cv.blocks) {
     if (block.title === old.types[block.type].label) block.title = L[lang].types[block.type].label;
   }
   cv.lang = lang;
   structural();
+}
+
+const TRASH = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+
+// Kolejne linki pod pierwszym: portfolio, GitHub, media społecznościowe.
+function linkFields(cv) {
+  const rows = cv.links.map((_, i) => el('div', { className: 'link-row' },
+    field(cv.links, [i, 'input', 90], `Link ${i + 2}`),
+    button('✕', () => { cv.links.splice(i, 1); structural(); }, { title: t().remove })));
+  if (cv.links.length < MAX_LINKS) {
+    rows.push(button(t().addLink, () => { cv.links.push(LINK_STUB); structural(); }, { className: 'add-link' }));
+  }
+  return rows;
 }
 
 function buildEditor() {
@@ -264,37 +297,80 @@ function buildEditor() {
       button(label, () => setLang(id), { className: id === cv.lang ? 'on' : '' })));
   }
 
-  $('cv-select').replaceChildren(...[...state.cvs].sort((a, b) => b.updated - a.updated).map((c) =>
-    el('option', { value: c.id, selected: c.id === cv.id, textContent: `${c.name} · ${new Date(c.updated).toLocaleDateString(text.locale)}` })));
-  $('cv-name').value = cv.name;
+  const newest = [...state.cvs].sort((a, b) => b.updated - a.updated);
+  // Domyślna nazwa ma już datę na końcu, więc nie dopisujemy jej drugi raz.
+  const describe = (c) => (/\d{2}[./]\d{2}[./]\d{4}( \(\d+\))?$/.test(c.name) ? c.name : `${c.name} · ${new Date(c.updated).toLocaleDateString(text.locale)}`);
+  if ($('cv-select')) {
+    $('cv-select').replaceChildren(...newest.map((c) => el('option', { value: c.id, selected: c.id === cv.id, textContent: describe(c) })));
+    $('cv-name').value = cv.name;
+  }
+  if ($('version-list')) {
+    const folder = $('versions').querySelector('summary');
+    folder.title = text.ui.myCvs;
+    folder.setAttribute('aria-label', text.ui.myCvs);
+    $('version-list').replaceChildren(...newest.map((c) => {
+      const trash = button('', () => deleteCV(c), { className: 'trash', ariaLabel: `${text.remove} ${c.name}` });
+      trash.innerHTML = TRASH; // stały rysunek, bez tekstu użytkownika
+      trash.dataset.tip = text.remove;
+      const pick = button('', () => { $('versions').open = false; selectCV(c.id); }, { className: 'pick' });
+      pick.append(el('span', { textContent: describe(c) }));
+      if (c.note) pick.append(el('small', { textContent: c.note, title: c.note }));
+      return el('div', { className: 'version' + (c.id === cv.id ? ' on' : '') }, pick, trash);
+    }));
+  }
   $('rodo').checked = cv.rodo;
 
-  $('templates').replaceChildren(...Object.entries(TEMPLATES).map(([id, label]) =>
-    button(label, () => { cv.template = id; structural(); }, { className: id === cv.template ? 'on' : '' })));
-  $('colors').hidden = MONO.includes(cv.template);
+  $('templates').replaceChildren(...TEMPLATES.map((id) =>
+    button(text.templates[id], () => { cv.template = id; structural(); }, { className: id === cv.template ? 'on' : '' })));
+  const mono = MONO.includes(cv.template);
+  $('colors').hidden = mono;
+  if ($('palette')) {
+    // draft.html: widać tylko aktualny kolor, reszta otwiera się w menu.
+    // W czarno-białych szablonach kółko zostaje, tylko nieaktywne, żeby panel nie skakał.
+    const dot = $('palette').querySelector('summary');
+    $('palette').classList.toggle('off', mono);
+    if (mono) $('palette').open = false;
+    dot.style.background = mono ? 'linear-gradient(135deg, #111 50%, #fff 50%)' : cv.color;
+    dot.title = mono ? text.bwOnly : text.ui.color;
+    dot.setAttribute('aria-label', dot.title);
+    dot.setAttribute('aria-disabled', String(mono));
+  }
   $('colors').replaceChildren(...COLORS.map((color) => {
-    const b = button('', () => { cv.color = color; structural(); }, { className: 'swatch' + (color === cv.color ? ' on' : ''), title: color });
+    const b = button('', () => { cv.color = color; if ($('palette')) $('palette').open = false; structural(); }, { className: 'swatch' + (color === cv.color ? ' on' : ''), title: color });
     b.style.background = color;
     return b;
   }));
 
   $('personal').replaceChildren(el('h2', { textContent: text.personalTitle }),
-    ...PERSONAL.map((f) => field(cv.personal, f, text.personal[f[0]])));
+    ...PERSONAL.flatMap((f) => {
+      const node = field(cv.personal, f, text.personal[f[0]]);
+      return f[0] === 'link' ? [node, ...linkFields(cv)] : [node];
+    }));
 
   $('blocks').replaceChildren(...cv.blocks.map((block, bi) => {
     const title = el('input', { value: block.title, maxLength: 40, ariaLabel: text.blockName });
     title.addEventListener('input', () => { block.title = title.value; changed(); });
-    const items = block.items.map((item, ii) => el('div', { className: 'item' },
-      el('div', { className: 'row' }, ...controls(block.items, ii, text.confirmItem)),
-      ...TYPES[block.type].fields.map((f) => field(item, f, fieldLabel(cv.lang, block.type, f[0])))));
+    const items = block.items.map((item, ii) => {
+      const fields = TYPES[block.type].fields.map((f) => field(item, f, fieldLabel(cv.lang, block.type, f[0])));
+      const [up, down, remove] = controls(block.items, ii, text.confirmItem);
+      // Z boku: krzyżyk na górze, pod nim tylko te strzałki, którymi jest dokąd przesunąć.
+      const side = block.items.length > 1 && el('div', { className: 'item-side' }, ...[remove, up, down].filter((b) => !b.disabled));
+      return el('div', { className: 'item' }, el('div', { className: 'item-fields' }, ...fields), side);
+    });
     return el('div', { className: 'block' },
       el('div', { className: 'block-head' }, title, ...controls(cv.blocks, bi, text.confirmBlock)),
       ...items,
-      button(text.addItem, () => { block.items.push(emptyItem(block.type)); structural(); }));
+      button(text.addItem, () => { block.items.push(stubItem(block.type, cv.lang)); structural(); }));
   }));
 
-  $('add-block').replaceChildren(...Object.keys(TYPES).map((type) =>
-    button('+ ' + text.types[type].label, () => { cv.blocks.push(newBlock(type, cv.lang)); structural(); })));
+  // Dodany blok znika z listy. Własnych bloków może być kilka.
+  const missing = Object.keys(TYPES).filter((type) => type === 'custom' || !cv.blocks.some((b) => b.type === type));
+  $('add-block').replaceChildren(...missing.map((type) =>
+    button('+ ' + text.types[type].label, () => {
+      if ($('adder')) $('adder').open = false;
+      cv.blocks.push(newBlock(type, cv.lang));
+      structural();
+    })));
 }
 
 /* ---------- Podgląd ---------- */
@@ -322,8 +398,9 @@ function blockUnits(block) {
   return out;
 }
 
-function contactUnits(p, className) {
-  return [p.city, p.phone, p.email, p.link].map((s) => s.trim()).filter(Boolean).map((s) => unit('div', className, s));
+function contactUnits(cv, className) {
+  const p = cv.personal;
+  return [p.city, p.phone, p.email, p.link, ...cv.links].map((s) => s.trim()).filter(Boolean).map((s) => unit('div', className, s));
 }
 
 function content(cv) {
@@ -341,12 +418,12 @@ function content(cv) {
 
   if (sidebar) {
     main.push(...identity, ...summary);
-    const contacts = contactUnits(p, 'contact');
+    const contacts = contactUnits(cv, 'contact');
     if (contacts.length) side.push(unit('h2', 'sec', text.contact, true), ...contacts);
   } else {
     if (cv.template === 'kula') head.push(ASCII.sphere());
     head.push(...identity);
-    const contacts = contactUnits(p, 'contact-inline');
+    const contacts = contactUnits(cv, 'contact-inline');
     if (contacts.length) head.push(el('div', { className: 'contacts' }, ...contacts));
     main.push(...summary);
   }
@@ -412,14 +489,40 @@ function render() {
 
 function fit() {
   const pages = $('pages');
+  const count = pages.children.length;
+  // draft.html: wszystkie strony obok siebie, dopasowane do okna, bez przewijania.
+  if ($('stage') && window.matchMedia('(min-width: 801px)').matches) {
+    const width = count * 794 + (count - 1) * 20;
+    const { clientWidth, clientHeight } = $('stage');
+    const scale = Math.min(1, clientWidth / width, clientHeight / 1122);
+    pages.style.transform = `scale(${scale})`;
+    pages.style.height = '';
+    pages.style.marginLeft = `${Math.max(0, (clientWidth - width * scale) / 2)}px`;
+    return;
+  }
   const style = getComputedStyle($('preview'));
   const room = $('preview').clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
   const scale = Math.min(1, room / 794);
+  pages.style.marginLeft = '';
   pages.style.transform = `scale(${scale})`;
-  pages.style.height = `${pages.children.length * 1142 * scale}px`;
+  pages.style.height = `${count * 1142 * scale}px`;
 }
 
 /* ---------- Przyciski ---------- */
+
+// Domyślna nazwa wersji: „CV”, stanowisko (jeśli wpisane, a nie zaślepka) i data.
+function versionName(cv) {
+  const role = cv.personal.role.trim();
+  const stub = Object.values(L).some((l) => l.example.personal.role === role);
+  const date = new Date().toLocaleDateString(L[cv.lang].locale);
+  const head = stub || !role ? 'CV' : `CV ${role}`;
+  const base = `${head.slice(0, 54 - date.length).trim()} ${date}`; // zostaje miejsce na numer
+  // Jeśli taka nazwa już jest, dostaje numer: (2), (3)…
+  const taken = new Set(state.cvs.map((c) => c.name));
+  let name = base;
+  for (let n = 2; taken.has(name); n += 1) name = `${base} (${n})`;
+  return name;
+}
 
 function addCV(cv) {
   state.cvs.push(cv);
@@ -427,56 +530,66 @@ function addCV(cv) {
   structural();
 }
 
-$('cv-select').addEventListener('change', (e) => { state.current = e.target.value; save(); buildEditor(); render(); });
-$('cv-name').addEventListener('input', (e) => { current().name = e.target.value; changed(); });
-$('cv-name').addEventListener('change', buildEditor);
-$('rodo').addEventListener('change', (e) => { current().rodo = e.target.checked; changed(); });
-$('cv-new').onclick = () => addCV(newCV(current().lang));
-$('cv-copy').onclick = () => addCV({ ...clean(current()), name: (current().name + t().copySuffix).slice(0, 60), updated: Date.now() });
-// Przykład: wypełnione CV z ogólnymi słowami zamiast danych, żeby było widać, co gdzie wpisać.
-$('cv-example').onclick = () => {
+function selectCV(id) {
+  state.current = id;
+  save();
+  buildEditor();
+  render();
+}
+
+function deleteCV(cv) {
+  if (!confirm(L[current().lang].confirmCV(cv.name))) return;
   const { lang } = current();
-  const { personal, ...items } = L[lang].example;
-  addCV(clean({
-    name: t().ui.cvExample, lang, personal,
-    blocks: Object.entries(items).map(([type, list]) => ({ type, title: L[lang].types[type].label, items: list }))
-  }));
-};
-$('cv-delete').onclick = () => {
-  if (!confirm(t().confirmCV(current().name))) return;
-  const { lang } = current();
-  state.cvs = state.cvs.filter((c) => c.id !== current().id);
+  state.cvs = state.cvs.filter((c) => c.id !== cv.id);
   if (!state.cvs.length) state.cvs.push(newCV(lang));
-  state.current = state.cvs[0].id;
-  structural();
-};
-
-$('backup-save').onclick = () => {
-  const url = URL.createObjectURL(new Blob([JSON.stringify({ cvs: state.cvs }, null, 2)], { type: 'application/json' }));
-  el('a', { href: url, download: 'cv-kopia.json' }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-};
-$('backup-load').onclick = () => $('backup-file').click();
-
-// Wczytana kopia jest dodawana obok istniejących CV, niczego nie zastępuje.
-function importBackup(text) {
-  const data = JSON.parse(text);
-  if (!Array.isArray(data.cvs) || !data.cvs.length) throw new Error('empty');
-  const added = data.cvs.map((c) => clean(c || {}));
-  state.cvs.push(...added);
-  state.current = added[0].id;
+  if (!state.cvs.some((c) => c.id === state.current)) state.current = state.cvs[0].id;
   structural();
 }
-$('backup-file').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  try {
-    importBackup(await file.text());
-  } catch (err) {
-    alert(t().badBackup);
-  }
-  e.target.value = '';
+
+$('cv-select')?.addEventListener('change', (e) => selectCV(e.target.value));
+$('cv-name')?.addEventListener('input', (e) => { current().name = e.target.value; changed(); });
+$('cv-name')?.addEventListener('change', buildEditor);
+// „Zapisz wersję”: kopia otwartego CV trafia do teczki, a edytujesz dalej to samo CV.
+$('save-open')?.addEventListener('click', () => {
+  $('version-name').value = '';
+  $('version-note').value = '';
+  $('version-name').placeholder = versionName(current());
+  $('save-dialog').showModal();
 });
+$('save-cancel')?.addEventListener('click', () => $('save-dialog').close());
+$('version-add')?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const from = $('save-dialog').getBoundingClientRect();
+  const name = $('version-name').value.trim() || $('version-name').placeholder;
+  const note = $('version-note').value.trim();
+  $('save-dialog').close();
+  state.cvs.push({ ...clean(current()), name, note, updated: Date.now() });
+  save();
+  buildEditor();
+  document.dispatchEvent(new CustomEvent('version-saved', { detail: from })); // animacja w card.js
+});
+$('palette')?.querySelector('summary').addEventListener('click', (e) => {
+  if (MONO.includes(current().template)) e.preventDefault();
+});
+// „Zresetuj szablon”: pola i bloki wracają do zaślepek. Styl, kolor, język i nazwa wersji zostają.
+$('reset')?.addEventListener('click', () => {
+  const cv = current();
+  if (!confirm(t().confirmReset(cv.name))) return;
+  const { personal, links, blocks } = newCV(cv.lang);
+  Object.assign(cv, { personal, links, blocks, updated: Date.now() });
+  structural();
+});
+$('adder')?.addEventListener('toggle', () => {
+  if ($('adder').open) $('add-block').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+});
+document.addEventListener('click', (e) => {
+  for (const menu of [$('versions'), $('palette'), $('adder')]) {
+    if (menu && e.target.isConnected && !menu.contains(e.target)) menu.open = false;
+  }
+});
+$('rodo').addEventListener('change', (e) => { current().rodo = e.target.checked; changed(); });
+if ($('cv-copy')) $('cv-copy').onclick = () => addCV({ ...clean(current()), name: (current().name + t().copySuffix).slice(0, 60), updated: Date.now() });
+if ($('cv-delete')) $('cv-delete').onclick = () => deleteCV(current());
 
 $('pdf').onclick = () => {
   clearTimeout(timer);

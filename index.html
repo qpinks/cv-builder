@@ -9,22 +9,15 @@
 <body>
 <div id="editor">
   <h1>Kreator CV</h1>
-  <p class="hint">Twoje dane zostają w tej przeglądarce. Rób co jakiś czas kopię zapasową.</p>
+  <p class="hint">Twoje dane zostają w tej przeglądarce.</p>
   <p id="warning" hidden></p>
 
   <section>
     <label>Moje CV <select id="cv-select"></select></label>
     <label>Nazwa na liście CV <input id="cv-name" maxlength="60"></label>
     <div class="row">
-      <button id="cv-new">Nowe</button>
       <button id="cv-copy">Kopiuj</button>
       <button id="cv-delete">Usuń</button>
-      <button id="cv-example">Przykład</button>
-    </div>
-    <div class="row">
-      <button id="backup-save">Zapisz kopię zapasową</button>
-      <button id="backup-load">Wczytaj kopię</button>
-      <input id="backup-file" type="file" accept=".json,application/json" hidden>
     </div>
   </section>
 
