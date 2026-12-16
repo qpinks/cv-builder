@@ -1,8 +1,9 @@
 'use strict';
 
 const KEY = 'cv-builder-v1';
-const TEMPLATES = { granat: 'Granat', duet: 'Duet', klasyk: 'Klasyk', pasek: 'Pasek', minimal: 'Minimal' };
+const TEMPLATES = { granat: 'Granat', duet: 'Duet', klasyk: 'Klasyk', pasek: 'Pasek', minimal: 'Minimal', kula: 'ASCII Kula', bloki: 'ASCII Bloki' };
 const SIDEBAR = ['granat', 'duet'];
+const MONO = ['kula', 'bloki']; // czarno-białe szablony ASCII, bez wyboru koloru
 const COLORS = ['#14365c', '#1f5c4a', '#6b2737', '#45336b', '#2b2f36'];
 const LANGS = { pl: 'Polski', en: 'English' };
 
@@ -270,6 +271,7 @@ function buildEditor() {
 
   $('templates').replaceChildren(...Object.entries(TEMPLATES).map(([id, label]) =>
     button(label, () => { cv.template = id; structural(); }, { className: id === cv.template ? 'on' : '' })));
+  $('colors').hidden = MONO.includes(cv.template);
   $('colors').replaceChildren(...COLORS.map((color) => {
     const b = button('', () => { cv.color = color; structural(); }, { className: 'swatch' + (color === cv.color ? ' on' : ''), title: color });
     b.style.background = color;
@@ -331,7 +333,10 @@ function content(cv) {
   const main = [];
   const side = [];
   const head = [];
-  const identity = [p.name.trim() && unit('div', 'name', p.name), p.role.trim() && unit('div', 'role', p.role)].filter(Boolean);
+  const name = p.name.trim() && (cv.template === 'bloki'
+    ? el('div', { className: 'name' }, ASCII.name(p.name.trim().toLocaleUpperCase(cv.lang)))
+    : unit('div', 'name', p.name));
+  const identity = [name, p.role.trim() && unit('div', 'role', p.role)].filter(Boolean);
   const summary = lines(p.summary).map((s) => unit('p', 'summary', s));
 
   if (sidebar) {
@@ -339,6 +344,7 @@ function content(cv) {
     const contacts = contactUnits(p, 'contact');
     if (contacts.length) side.push(unit('h2', 'sec', text.contact, true), ...contacts);
   } else {
+    if (cv.template === 'kula') head.push(ASCII.sphere());
     head.push(...identity);
     const contacts = contactUnits(p, 'contact-inline');
     if (contacts.length) head.push(el('div', { className: 'contacts' }, ...contacts));
@@ -348,6 +354,9 @@ function content(cv) {
     (sidebar && TYPES[block.type].side ? side : main).push(...blockUnits(block));
   }
   if (cv.rodo) main.push(unit('div', 'rodo', text.rodo));
+  // Szablony ASCII mają nad każdym nagłówkiem przegródkę ze znaków.
+  const divider = { kula: ASCII.band, bloki: ASCII.slab }[cv.template];
+  if (divider) for (const node of main) if (node.matches('h2.sec')) node.prepend(divider());
   return { head, main, side };
 }
 
@@ -392,6 +401,7 @@ function fileName(cv) {
 function render() {
   const cv = current();
   document.title = fileName(cv);
+  ASCII.begin();
   const { head, main, side } = content(cv);
   $('pages').replaceChildren();
   addPage(cv, head);

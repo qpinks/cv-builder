@@ -82,6 +82,29 @@ h3 { font-size: 13.5px; margin-top: 10px; color: #111722; }
 .tpl-minimal .col.main { padding-left: 62px; padding-right: 62px; }
 .tpl-minimal header { padding-left: 62px; padding-right: 62px; }
 
+/* 6–7. ASCII: biała kartka, czarne znaki; ozdoby rysuje ascii.js */
+#colors[hidden] { display: none; }
+.page canvas { display: block; }
+.page.tpl-kula, .page.tpl-bloki { font: 12px/1.5 Menlo, Consolas, "Courier New", monospace; color: #1a1a1a; }
+:is(.tpl-kula, .tpl-bloki) :is(.name, .role, .contacts, h3, .meta) { color: #1a1a1a; }
+:is(.tpl-kula, .tpl-bloki) h2.sec { border: 0; padding: 0; margin: 14px 0 6px; color: #1a1a1a; font-size: 13px; }
+:is(.tpl-kula, .tpl-bloki) h3 { margin-top: 6px; }
+:is(.tpl-kula, .tpl-bloki) h2.sec canvas { margin-bottom: 6px; }
+:is(.tpl-kula, .tpl-bloki) .bullet { padding-left: 16px; }
+:is(.tpl-kula, .tpl-bloki) .bullet::before { content: ">"; color: #1a1a1a; }
+:is(.tpl-kula, .tpl-bloki) .contacts { column-gap: 8px; }
+:is(.tpl-kula, .tpl-bloki) .contact-inline + .contact-inline::before { content: "· "; }
+
+/* 6. Kula: cieniowana kula w rogu i rozpływające się pasy */
+.tpl-kula header { min-height: 232px; padding-right: 262px; }
+.tpl-kula .sphere { position: absolute; top: 30px; right: 36px; }
+.tpl-kula .name { font-size: 30px; }
+
+/* 7. Bloki: imię złożone ze znaków i grube przegródki */
+.tpl-bloki header { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 18px; padding-top: 28px; }
+.tpl-bloki header .name { width: 100%; margin-bottom: 4px; }
+.tpl-bloki header :is(.role, .contacts) { margin-top: 0; }
+
 @media (max-width: 800px) {
   html, body { height: auto; }
   body { display: block; }
