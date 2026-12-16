@@ -83,14 +83,10 @@ const ASCII = (() => {
     }
   }));
 
-  // „Bloki”: gruba przegródka z ukośników i cieniowanych kwadratów.
-  const slab = () => place('slab', () => draw(WIDTH, 32, (put, rnd) => {
-    for (let x = 0; x < WIDTH - 6; x += 7) {
-      const q = Math.floor(x / 48) % 4;
-      put(['_', '/', '_', '\\'][q], x, 0, 11);
-      put(['▓', '▒', '░', ' '][(q + Math.floor(rnd() * 2)) % 4], x, 11, 10);
-    }
-    for (let x = 0; x < WIDTH - 6; x += 6) put("¯¯¯'`".charAt(Math.floor(rnd() * 5)), x, 23, 9);
+  // „Bloki”: mała przegródka: sam krótki cieniowany blok.
+  const slab = () => place('slab', () => draw(WIDTH, 12, (put) => {
+    const start = '████▓▓▓▒▒▒░░░';
+    [...start].forEach((char, i) => put(char, i * 6, 0, 10, '#000'));
   }));
 
   // „Bloki”: imię i nazwisko dużymi literami złożonymi ze znaków.
