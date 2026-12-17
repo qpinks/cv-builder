@@ -623,13 +623,22 @@
   const GRIP = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/></svg>'; // stały rysunek, bez tekstu użytkownika
 
   function decorateItems() {
-    const label = t().ui.moveItem;
+    const { moveItem, removeItem } = t().ui;
     for (const side of $('blocks').querySelectorAll('.item-side')) {
       if (side.querySelector('.grip')) continue;
-      const grip = el('button', { type: 'button', className: 'grip', title: label });
-      grip.setAttribute('aria-label', label);
+      const grip = el('button', { type: 'button', className: 'grip', title: moveItem });
+      grip.setAttribute('aria-label', moveItem);
       grip.innerHTML = GRIP;
-      side.prepend(grip);
+      side.append(grip);
+      // Telefon zamiast „✕” pokazuje kosz (CSS chowa krzyżyk), żeby było jasne, że to usuwa pozycję.
+      const remove = side.querySelector('.remove');
+      if (remove) {
+        const bin = el('span', { className: 'bin' });
+        bin.innerHTML = TRASH; // stały rysunek z app.js, bez tekstu użytkownika
+        remove.append(bin);
+        remove.title = removeItem;
+        remove.setAttribute('aria-label', removeItem);
+      }
     }
   }
 

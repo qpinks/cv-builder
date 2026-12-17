@@ -1,5 +1,5 @@
 /* Telefon: kartka CV z blokami do dotykania (phone.js). Na komputerze i w druku tych elementów nie ma. */
-#phone-top, #screen-top, #phone-bar, #sheet, #toast, #hint, #drag-chip, #viewer, #intro, #editor > #intro-next, #editor > #block-delete, .item-side .grip { display: none; }
+#phone-top, #screen-top, #phone-bar, #sheet, #toast, #hint, #drag-chip, #viewer, #intro, #editor > #intro-next, #editor > #block-delete, .item-side .grip, .item-side .bin { display: none; }
 @media print { .hit { display: none; } }
 
 /* Te same warunki co PHONE w app.js */
@@ -123,7 +123,12 @@
 
   /* Pozycje przesuwa się za uchwyt „⠿”, strzałek nie ma */
   .item-side .up, .item-side .down { display: none; }
-  .item-side .grip { display: grid; place-items: center; padding: 0; border-color: transparent; background: none; color: #7b8391; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+  /* Kosz przy pierwszym polu, uchwyt do przesuwania mniej więcej w połowie pozycji, daleko od kosza */
+  .item-side { position: relative; }
+  .item-side .remove { font-size: 0; color: #c01d38; border-color: #f3c3cc; background: #fff5f7; }
+  .item-side .bin { display: grid; place-items: center; }
+  .item-side .bin svg { width: 20px; height: 20px; }
+  .item-side .grip { display: grid; place-items: center; position: absolute; left: 0; top: 50%; margin-top: -20px; padding: 0; border-color: transparent; background: none; color: #7b8391; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
   .block.sorting { -webkit-user-select: none; user-select: none; }
   .block.sorting .item { transition: transform .22s cubic-bezier(.2,.8,.3,1); }
   .block.sorting .item.lifted { transition: none; position: relative; z-index: 5; background: #fff; border-radius: 16px; box-shadow: 0 14px 30px rgba(0,0,0,.22); }
