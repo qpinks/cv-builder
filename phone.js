@@ -41,6 +41,7 @@
     const was = layer;
     layer = null;
     sheet.hidden = true;
+    if (was?.kind === 'viewer') { closeViewer(); return; }
     if (was?.kind !== 'screen') return;
     body.dataset.screen = 'cv';
     window.scrollTo(0, cvScroll);
@@ -110,6 +111,7 @@
       },
       add: () => addSheet(cv, text),
       menu: () => menuSheet(cv, text),
+      versions: () => versionsSheet(cv, text),
       stubs: () => stubSheet(cv, text)
     };
     panel.replaceChildren(...[el('div', { className: 'grip' }), ...parts[layer.name]()].filter(Boolean));
@@ -283,7 +285,7 @@
   // Na komputerze motion.restyle zostaje domyślne (zmiana natychmiastowa).
   motion.restyle = (apply) => {
     if (!PHONE.matches || CALM.matches) { apply(); return; }
-    const ghost = pages.cloneNode(true);
+    const ghost = cloneWithCanvases(pages);
     ghost.removeAttribute('id');
     ghost.className = 'ghost';
     ghost.inert = true;
@@ -486,15 +488,21 @@
 
   function bar() {
     const text = t();
-    $('phone-more').title = text.ui.more;
-    $('phone-more').setAttribute('aria-label', text.ui.more);
-    $('phone-add').title = text.ui.addBlock;
-    $('phone-add').setAttribute('aria-label', text.ui.addBlock);
+    const names = { 'phone-more': text.ui.more, 'phone-versions': text.ui.myCvs, 'phone-view': text.ui.preview, 'phone-add': text.ui.addBlock, 'viewer-close': text.ui.close };
+    for (const [id, name] of Object.entries(names)) {
+      $(id).title = name;
+      $(id).setAttribute('aria-label', name);
+    }
+    viewer.setAttribute('aria-label', text.ui.preview);
   }
 
   $('phone-style').addEventListener('click', () => openSheet('style'));
   $('phone-add').addEventListener('click', () => openSheet('add'));
   $('phone-more').addEventListener('click', () => openSheet('menu'));
+  $('phone-versions').addEventListener('click', () => openSheet('versions'));
+  $('phone-view').addEventListener('click', () => { askMotion(); openViewer(); });
+  $('viewer-close').addEventListener('click', leave);
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && viewerOpen) leave(); });
   $('phone-pdf').addEventListener('click', () => {
     if (stubs(current(), t()).length) openSheet('stubs');
     else printCV();
@@ -516,17 +524,24 @@
       empty.length && el('h3', { textContent: text.ui.emptyBlocks }), empty.length && el('div', { className: 'list' }, ...empty)];
   }
 
+  const later = (fn) => () => { leave(); fn(); }; // najpierw zamknij arkusz, potem okno lub pytanie
+
+  // Historia CV i zapis wersji: osobny arkusz pod przyciskiem z teczką u góry.
+  function versionsSheet(cv, text) {
+    return [
+      heading(text.ui.myCvs),
+      el('div', { className: 'versions' }, ...versionRows(cv, text, leave)),
+      button(text.ui.saveVersion, later(() => $('save-open').click()), { className: 'outline' })
+    ];
+  }
+
   function menuSheet(cv, text) {
     const rodo = el('input', { type: 'checkbox', checked: cv.rodo });
     rodo.addEventListener('change', () => { cv.rodo = rodo.checked; structural(); });
-    const later = (fn) => () => { leave(); fn(); }; // najpierw zamknij menu, potem okno lub pytanie
     return [
       button(text.personalTitle, () => openScreen('personal'), { className: 'more' }),
       el('h3', { textContent: text.ui.language }),
       el('div', { className: 'row two' }, ...langButtons(cv)),
-      el('h3', { textContent: text.ui.myCvs }),
-      el('div', { className: 'versions' }, ...versionRows(cv, text, leave)),
-      button(text.ui.saveVersion, later(() => $('save-open').click()), { className: 'outline' }),
       el('h3', { textContent: text.ui.rodoTitle }),
       el('label', { className: 'check' }, rodo, el('span', { textContent: text.ui.rodoCheck })),
       cv.rodo && el('div', { className: 'row two' }, ...rodoButtons(cv, text)),
@@ -602,9 +617,413 @@
     remember('done');
   });
 
+  /* ---------- Pozycje w bloku: przeciągnij za uchwyt „⠿” ----------
+     Pozostałe pozycje rozsuwają się i robią miejsce. Dane zmieniają się dopiero po puszczeniu. */
+
+  const GRIP = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/></svg>'; // stały rysunek, bez tekstu użytkownika
+
+  function decorateItems() {
+    const label = t().ui.moveItem;
+    for (const side of $('blocks').querySelectorAll('.item-side')) {
+      if (side.querySelector('.grip')) continue;
+      const grip = el('button', { type: 'button', className: 'grip', title: label });
+      grip.setAttribute('aria-label', label);
+      grip.innerHTML = GRIP;
+      side.prepend(grip);
+    }
+  }
+
+  let sort = null;
+
+  $('blocks').addEventListener('pointerdown', (e) => {
+    const grip = e.target.closest('.grip');
+    if (!grip || !PHONE.matches || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    startSort(grip, e);
+  });
+  $('blocks').addEventListener('pointermove', (e) => {
+    if (!sort || e.pointerId !== sort.pointer) return;
+    sort.y = e.clientY;
+    sortMove();
+  });
+  $('blocks').addEventListener('pointerup', (e) => { if (sort && e.pointerId === sort.pointer) sortDrop(); });
+  $('blocks').addEventListener('pointercancel', (e) => { if (sort && e.pointerId === sort.pointer) sortCancel(); });
+
+  function startSort(grip, e) {
+    if (sort) return;
+    const item = grip.closest('.item');
+    const blockEl = item.closest('.block');
+    const nodes = [...blockEl.querySelectorAll(':scope > .item')];
+    const block = current().blocks.find((b) => b.id === blockEl.dataset.block);
+    const from = nodes.indexOf(item);
+    if (!block || from < 0 || nodes.length !== block.items.length) return;
+    const boxes = nodes.map((n) => {
+      const r = n.getBoundingClientRect();
+      return { top: r.top + window.scrollY, height: r.height, margin: parseFloat(getComputedStyle(n).marginTop) || 0 };
+    });
+    sort = { item, blockEl, block, nodes, boxes, from, to: from, pointer: e.pointerId, y: e.clientY, frame: 0,
+      grab: e.clientY + window.scrollY - boxes[from].top }; // w którym miejscu pozycji złapał ją palec
+    try { grip.setPointerCapture(e.pointerId); } catch (err) { /* wskaźnik już się skończył */ }
+    blockEl.classList.add('sorting');
+    item.classList.add('lifted');
+    if (navigator.vibrate) navigator.vibrate(12);
+    sortMove();
+    sort.frame = requestAnimationFrame(sortScroll);
+  }
+
+  // Kolejność po zmianie: przeciągana pozycja wchodzi przed te, których środek jest powyżej jej środka.
+  function sortOrder() {
+    const { boxes, nodes, from } = sort;
+    const top = sort.y + window.scrollY - sort.grab; // górna krawędź przeciąganej pozycji
+    const center = top + boxes[from].height / 2;
+    const others = nodes.map((_, i) => i).filter((i) => i !== from);
+    const to = others.filter((i) => boxes[i].top + boxes[i].height / 2 < center).length;
+    others.splice(to, 0, from);
+    return { order: others, to, top };
+  }
+
+  function sortMove() {
+    const { boxes, nodes, from } = sort;
+    const { order, to, top } = sortOrder();
+    sort.to = to;
+    let cursor = boxes[0].top - boxes[0].margin; // tak ułożą się pozycje w nowej kolejności
+    for (const i of order) {
+      const at = cursor + boxes[i].margin;
+      cursor = at + boxes[i].height;
+      if (i !== from) nodes[i].style.transform = `translateY(${at - boxes[i].top}px)`;
+    }
+    sort.item.style.transform = `translateY(${top - boxes[from].top}px) scale(1.02)`;
+  }
+
+  // Przy górnej i dolnej krawędzi ekranu formularz sam się przewija.
+  function sortScroll() {
+    if (!sort) return;
+    const top = $('screen-top').getBoundingClientRect().bottom + 40;
+    const bottom = window.innerHeight - 70;
+    const speed = sort.y < top ? -Math.min(16, (top - sort.y) / 3) : sort.y > bottom ? Math.min(16, (sort.y - bottom) / 3) : 0;
+    if (speed) {
+      window.scrollBy(0, speed);
+      sortMove();
+    }
+    sort.frame = requestAnimationFrame(sortScroll);
+  }
+
+  function sortClear() {
+    const { nodes, blockEl, item } = sort;
+    cancelAnimationFrame(sort.frame);
+    item.classList.remove('lifted');
+    for (const n of nodes) n.style.transform = ''; // przejście z CSS odprowadza pozycje na miejsce
+    setTimeout(() => blockEl.classList.remove('sorting'), 260);
+    sort = null;
+  }
+
+  function sortCancel() { sortClear(); }
+
+  function sortDrop() {
+    const { nodes, from, to, block, blockEl } = sort;
+    if (to === from) { sortClear(); return; }
+    const { order } = sortOrder();
+    // gdzie każda pozycja stoi w tej chwili, żeby po przebudowie formularza dojechała na swoje miejsce
+    const was = nodes.map((n) => n.getBoundingClientRect().top + window.scrollY);
+    cancelAnimationFrame(sort.frame);
+    sort = null;
+    const [moved] = block.items.splice(from, 1);
+    block.items.splice(to, 0, moved);
+    structural();
+    const open = $('blocks').querySelector(`.block[data-block="${blockEl.dataset.block}"]`);
+    if (!open || CALM.matches) return;
+    [...open.querySelectorAll(':scope > .item')].forEach((n, j) => {
+      const dy = was[order[j]] - (n.getBoundingClientRect().top + window.scrollY);
+      if (Math.abs(dy) > 0.5) n.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    });
+  }
+
+  /* ---------- Podgląd: CV na całym ekranie, na przyciemnionym tle ----------
+     Powiększa się tylko kartka, nie strona. Dwa palce: zoom i przesuwanie, jeden palec: przesuwanie
+     z rozpędem, podwójne dotknięcie: przybliża i oddala. Rozsunięcie palców na kartce otwiera Podgląd. */
+
+  const viewer = $('viewer');
+  const vScroll = $('viewer-scroll');
+  const vSizer = $('viewer-sizer');
+  const vPages = $('viewer-pages');
+  const VX = 12; // marginesy po bokach kartki
+  const VTOP = 64; // miejsce nad kartką na przycisk zamknięcia
+  const VBOTTOM = 28;
+  const VMAX = 4; // największe powiększenie
+  let viewerOpen = false;
+  let vBase = 1; // skala kartki przy powiększeniu 1 (kartka na całą szerokość)
+  let vZoom = 1;
+  let vGesture = null;
+  let vMotion = 0; // klatka animacji: rozpęd albo płynne przybliżenie
+  let vLastTap = null;
+  let vToken = 0;
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const gap = (ts) => Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY);
+  const middle = (ts) => ({ x: (ts[0].clientX + ts[1].clientX) / 2, y: (ts[0].clientY + ts[1].clientY) / 2 });
+
+  function vLayout() {
+    vBase = (vScroll.clientWidth - 2 * VX) / 794;
+    const s = vBase * vZoom;
+    vPages.style.transform = `scale(${s})`;
+    vSizer.style.width = `${794 * s + 2 * VX}px`;
+    vSizer.style.height = `${(vPages.children.length * 1142 - 20) * s + VTOP + VBOTTOM}px`;
+  }
+
+  // Punkt kartki (w pikselach strony A4), który jest teraz pod współrzędnymi ekranu x, y.
+  const vPoint = (x, y) => ({ px: (vScroll.scrollLeft + x - VX) / (vBase * vZoom), py: (vScroll.scrollTop + y - VTOP) / (vBase * vZoom) });
+
+  // Ustawia powiększenie tak, żeby punkt p kartki został pod współrzędnymi x, y.
+  function vSet(zoom, p, x, y) {
+    vZoom = clamp(zoom, 1, VMAX);
+    vLayout();
+    vScroll.scrollLeft = p.px * vBase * vZoom + VX - x;
+    vScroll.scrollTop = p.py * vBase * vZoom + VTOP - y;
+  }
+
+  function openViewer(pinch) {
+    if (viewerOpen || !PHONE.matches) return;
+    enter({ kind: 'viewer' });
+    const top = pages.getBoundingClientRect().top;
+    vPages.replaceChildren(...[...pages.querySelectorAll(':scope > .page')].map((page) => {
+      const copy = cloneWithCanvases(page);
+      for (const hit of copy.querySelectorAll('.hit')) hit.remove();
+      copy.style.transform = '';
+      return copy;
+    }));
+    Object.assign(vPages.style, { left: `${VX}px`, top: `${VTOP}px` });
+    vToken += 1;
+    viewer.hidden = false;
+    viewerOpen = true;
+    vZoom = 1;
+    vLayout();
+    vScroll.scrollLeft = 0;
+    vScroll.scrollTop = Math.max(0, VTOP - top); // kartka zaczyna tam, gdzie była na ekranie
+    if (!CALM.matches) viewer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+    startTilt();
+    if (pinch) vPinch(pinch);
+  }
+
+  function closeViewer() {
+    if (!viewerOpen) return;
+    viewerOpen = false;
+    vGesture = null;
+    stopMotion();
+    stopTilt();
+    const token = ++vToken;
+    const done = () => { if (token === vToken) { viewer.hidden = true; vPages.replaceChildren(); } };
+    if (CALM.matches) { done(); return; }
+    viewer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in' }).finished.then(done, done);
+  }
+
+  function stopMotion() {
+    if (vMotion) cancelAnimationFrame(vMotion);
+    vMotion = 0;
+  }
+
+  const vPan = (t) => { vGesture = { mode: 'pan', x0: t.clientX, y0: t.clientY, sl: vScroll.scrollLeft, st: vScroll.scrollTop,
+    last: { x: t.clientX, y: t.clientY, at: performance.now() }, vx: 0, vy: 0, moved: false, since: performance.now() }; };
+
+  function vPinch(ts) {
+    const m = middle(ts);
+    vGesture = { mode: 'pinch', d0: Math.max(1, gap(ts)), z0: vZoom, p: vPoint(m.x, m.y), moved: true };
+  }
+
+  function vStart(e) {
+    stopMotion();
+    if (e.touches.length >= 2) vPinch(e.touches);
+    else if (e.touches.length === 1) vPan(e.touches[0]);
+  }
+
+  function vMove(e) {
+    const g = vGesture;
+    if (!g) return;
+    const ts = e.touches;
+    if (g.mode === 'pinch' && ts.length >= 2) {
+      const m = middle(ts);
+      vSet(g.z0 * gap(ts) / g.d0, g.p, m.x, m.y);
+    } else if (g.mode === 'pan' && ts.length === 1) {
+      const t = ts[0];
+      const now = performance.now();
+      if (!g.moved && Math.hypot(t.clientX - g.x0, t.clientY - g.y0) > 8) g.moved = true;
+      vScroll.scrollLeft = g.sl - (t.clientX - g.x0);
+      vScroll.scrollTop = g.st - (t.clientY - g.y0);
+      const dt = Math.max(1, now - g.last.at);
+      g.vx = 0.7 * (-(t.clientX - g.last.x) / dt) + 0.3 * g.vx;
+      g.vy = 0.7 * (-(t.clientY - g.last.y) / dt) + 0.3 * g.vy;
+      g.last = { x: t.clientX, y: t.clientY, at: now };
+    }
+  }
+
+  function vEnd(e) {
+    const g = vGesture;
+    if (!g) return;
+    const left = e.touches.length;
+    if (g.mode === 'pinch') {
+      if (left >= 2) return vPinch(e.touches);
+      vGesture = null;
+      if (left === 1) { vPan(e.touches[0]); vGesture.moved = true; } // jeden palec został: dalej przesuwa
+      else if (vZoom < 1.03) vZoomTo(1, vScroll.clientWidth / 2, vScroll.clientHeight / 2);
+      return;
+    }
+    if (left > 0) return;
+    vGesture = null;
+    const t = e.changedTouches[0];
+    const now = performance.now();
+    if (!g.moved && now - g.since < 280) { vTap(t); return; }
+    if (now - g.last.at < 90) vFling(g.vx, g.vy);
+  }
+
+  // Podwójne dotknięcie przełącza przybliżenie w tym miejscu.
+  function vTap(t) {
+    const now = performance.now();
+    if (vLastTap && now - vLastTap.at < 320 && Math.hypot(t.clientX - vLastTap.x, t.clientY - vLastTap.y) < 32) {
+      vLastTap = null;
+      vZoomTo(vZoom > 1.05 ? 1 : 2.5, t.clientX, t.clientY);
+    } else {
+      vLastTap = { at: now, x: t.clientX, y: t.clientY };
+    }
+  }
+
+  function vZoomTo(target, x, y) {
+    stopMotion();
+    const from = vZoom;
+    const p = vPoint(x, y);
+    const start = performance.now();
+    const ms = CALM.matches ? 0 : 240;
+    const step = (now) => {
+      const k = ms ? Math.min(1, (now - start) / ms) : 1;
+      vSet(from + (target - from) * (1 - (1 - k) ** 3), p, x, y);
+      vMotion = k < 1 ? requestAnimationFrame(step) : 0;
+    };
+    vMotion = requestAnimationFrame(step);
+  }
+
+  // Po puszczeniu palca kartka jedzie jeszcze chwilę i wyhamowuje.
+  function vFling(vx, vy) {
+    if (Math.hypot(vx, vy) < 0.12) return;
+    let last = performance.now();
+    const step = (now) => {
+      const dt = Math.min(40, now - last);
+      last = now;
+      const decay = Math.exp(-dt / 300);
+      vx *= decay;
+      vy *= decay;
+      const from = [vScroll.scrollLeft, vScroll.scrollTop];
+      vScroll.scrollLeft += vx * dt;
+      vScroll.scrollTop += vy * dt;
+      const moving = vScroll.scrollLeft !== from[0] || vScroll.scrollTop !== from[1];
+      vMotion = moving && Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(step) : 0;
+    };
+    vMotion = requestAnimationFrame(step);
+  }
+
+  const swallow = (e) => { if (e.cancelable) e.preventDefault(); };
+  // Dotyk przycisku zamknięcia zostaje w spokoju, żeby przeglądarka zrobiła z niego zwykłe kliknięcie.
+  const onViewer = (fn) => (e) => {
+    if (e.target.closest('#viewer-close')) return;
+    swallow(e);
+    fn(e);
+  };
+  viewer.addEventListener('touchstart', onViewer(vStart), { passive: false });
+  viewer.addEventListener('touchmove', onViewer(vMove), { passive: false });
+  viewer.addEventListener('touchend', onViewer(vEnd), { passive: false });
+  viewer.addEventListener('touchcancel', () => { vGesture = null; });
+  window.addEventListener('resize', () => { if (viewerOpen) vLayout(); });
+
+  // Rozsunięcie dwóch palców na kartce na ekranie CV otwiera Podgląd i od razu powiększa.
+  // Ruch palców dalej biegnie przez kartkę (dotyk „należy” do niej do końca), więc tu go przekazujemy.
+  let pinching = null;
+  pages.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2 && !viewerOpen && !layer && PHONE.matches && body.dataset.screen === 'cv') pinching = { d0: Math.max(1, gap(e.touches)) };
+    else if (e.touches.length !== 2) pinching = null;
+  }, { passive: true });
+  pages.addEventListener('touchmove', (e) => {
+    if (viewerOpen) { swallow(e); vMove(e); return; }
+    if (!pinching || e.touches.length !== 2) return;
+    swallow(e);
+    if (gap(e.touches) / pinching.d0 > 1.12) {
+      pinching = null;
+      askMotion();
+      openViewer(e.touches);
+    }
+  }, { passive: false });
+  const pagesEnd = (e) => {
+    pinching = null;
+    if (viewerOpen) vEnd(e);
+  };
+  pages.addEventListener('touchend', pagesEnd);
+  pages.addEventListener('touchcancel', () => { pinching = null; });
+
+  /* ---------- Żyroskop: w Podglądzie kartka przechyla się i błyszczy tak jak za myszką na komputerze ---------- */
+
+  const TILT = 9; // największy przechył kartki w stopniach
+  const RANGE = 24; // o tyle stopni trzeba przechylić telefon, żeby kartka przechyliła się najmocniej
+  let tilt = null;
+
+  // iPhone pyta o zgodę na ruch i robi to tylko po dotknięciu przycisku; Android pozwala od razu.
+  function askMotion() {
+    const motionApi = window.DeviceOrientationEvent;
+    if (motionApi && typeof motionApi.requestPermission === 'function') motionApi.requestPermission().catch(() => {});
+  }
+
+  function startTilt() {
+    if (CALM.matches || !('DeviceOrientationEvent' in window)) return;
+    tilt = { ref: null, db: 0, dg: 0, x: 0, y: 0, gx: 50, gy: 50, then: performance.now(), frame: 0 };
+    window.addEventListener('deviceorientation', onTilt);
+    tilt.frame = requestAnimationFrame(tiltStep);
+  }
+
+  function stopTilt() {
+    window.removeEventListener('deviceorientation', onTilt);
+    if (tilt) cancelAnimationFrame(tilt.frame);
+    tilt = null;
+    for (const page of vPages.children) {
+      page.classList.remove('tilt');
+      page.style.transform = '';
+    }
+  }
+
+  // Odchylenie liczymy od położenia, w którym telefon jest trzymany; to położenie powoli „dogania” rękę,
+  // więc nie trzeba trzymać telefonu pod żadnym szczególnym kątem.
+  function onTilt(e) {
+    if (!tilt || e.beta == null || e.gamma == null) return;
+    const now = performance.now();
+    if (!tilt.ref) tilt.ref = { b: e.beta, g: e.gamma, at: now };
+    const r = tilt.ref;
+    const k = 1 - Math.exp(-Math.max(0, now - r.at) / 8000);
+    r.b += (e.beta - r.b) * k;
+    r.g += (e.gamma - r.g) * k;
+    r.at = now;
+    tilt.db = clamp(e.beta - r.b, -RANGE, RANGE) / RANGE;
+    tilt.dg = clamp(e.gamma - r.g, -RANGE, RANGE) / RANGE;
+  }
+
+  function tiltStep(now) {
+    if (!tilt) return;
+    const t = tilt;
+    t.frame = requestAnimationFrame(tiltStep);
+    if (!t.ref) { t.then = now; return; } // brak czujnika (np. komputer): nic nie robimy
+    // Powiększona kartka się nie przechyla; przy powiększeniu 1 przechył jest pełny.
+    const calm = clamp(1 - (vZoom - 1) / 0.5, 0, 1);
+    const k = 1 - Math.exp(-Math.max(0, now - t.then) / 90);
+    t.then = now;
+    const next = [t.x + (-t.db * TILT * calm - t.x) * k, t.y + (-t.dg * TILT * calm - t.y) * k,
+      t.gx + (50 - t.dg * 45 * calm - t.gx) * k, t.gy + (50 + t.db * 45 * calm - t.gy) * k];
+    const still = [t.x, t.y, t.gx, t.gy].every((v, i) => Math.abs(v - next[i]) < 0.004) && t.drawn === (calm > 0.02);
+    [t.x, t.y, t.gx, t.gy] = next;
+    if (still) return;
+    t.drawn = calm > 0.02;
+    for (const page of vPages.children) {
+      page.classList.toggle('tilt', t.drawn);
+      page.style.transform = t.drawn ? `perspective(1800px) rotateX(${t.x.toFixed(3)}deg) rotateY(${t.y.toFixed(3)}deg)` : '';
+      page.style.setProperty('--gx', `${t.gx.toFixed(1)}%`);
+      page.style.setProperty('--gy', `${t.gy.toFixed(1)}%`);
+    }
+  }
+
   /* ---------- Łączenie z app.js ---------- */
 
-  document.addEventListener('editor-built', () => { bar(); paint(); });
+  document.addEventListener('editor-built', () => { bar(); paint(); decorateItems(); });
   document.addEventListener('rendered', () => { mark(); fillSheet(); });
 
   // Okno zmieniło się z telefonu na komputer albo odwrotnie (np. obrót, zmiana szerokości).

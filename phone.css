@@ -1,10 +1,12 @@
 /* Telefon: kartka CV z blokami do dotykania (phone.js). Na komputerze i w druku tych elementów nie ma. */
-#phone-top, #screen-top, #phone-bar, #sheet, #toast, #hint, #drag-chip, #intro, #editor > #intro-next, #editor > #block-delete { display: none; }
+#phone-top, #screen-top, #phone-bar, #sheet, #toast, #hint, #drag-chip, #viewer, #intro, #editor > #intro-next, #editor > #block-delete, .item-side .grip { display: none; }
 @media print { .hit { display: none; } }
 
 /* Te same warunki co PHONE w app.js */
 @media screen and (max-width: 800px), screen and (max-height: 500px) and (pointer: coarse) {
   html, body { height: auto; }
+  /* Strona się nie powiększa palcami (przy powiększeniu miga rozmycie u góry). CV powiększa się w Podglądzie. */
+  html, body { touch-action: pan-x pan-y; }
   body { display: block; padding-bottom: 92px; } /* miejsce na dolne przyciski */
   button { touch-action: manipulation; } /* szybkie stuknięcia nie przybliżają strony */
   .round { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; }
@@ -28,7 +30,8 @@
     backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px);
     mask-image: linear-gradient(#000 65%, transparent); -webkit-mask-image: linear-gradient(#000 65%, transparent); }
   .brand { font-size: 19px; font-weight: 700; }
-  #phone-more { border-color: #dde2e9; background: #fff; color: #1d2430; }
+  .top-actions { display: flex; gap: 8px; }
+  #phone-top .round { border-color: #dde2e9; background: #fff; color: #1d2430; }
   #screen-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 700; }
   #screen-done { flex: none; padding: 10px 22px; border-radius: 999px; font-size: 15px; font-weight: 600; }
 
@@ -77,6 +80,7 @@
   .sheet-panel .check { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 15px; color: #1d2430; }
   .sheet-panel .check input { width: 22px; height: 22px; margin: 0; }
   .sheet-panel .versions { max-height: 216px; overflow-y: auto; padding: 4px; border: 1px solid #dde2e9; border-radius: 20px; }
+  #sheet.versions .versions { max-height: 48vh; margin-bottom: 4px; } /* historia CV ma własny arkusz, więc lista może być dłuższa */
   .sheet-panel .version .pick { padding: 10px 12px; font-size: 15px; }
   .sheet-panel .version .trash { padding: 12px; }
   .sheet-panel .trash::after { display: none; }
@@ -116,6 +120,31 @@
   body[data-screen="block"] #editor > #block-delete { display: block; width: 100%; margin-top: 16px; padding: 14px; border: 0; border-radius: 999px; background: #fbd9df; color: #c01d38; font-size: 15px; font-weight: 600; }
   body[data-screen="block"] #editor > #block-delete:active { background: #f6c2cc; }
   .block-head button, .link-row button, .item-side button { width: 40px; height: 40px; }
+
+  /* Pozycje przesuwa się za uchwyt „⠿”, strzałek nie ma */
+  .item-side .up, .item-side .down { display: none; }
+  .item-side .grip { display: grid; place-items: center; padding: 0; border-color: transparent; background: none; color: #7b8391; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+  .block.sorting { -webkit-user-select: none; user-select: none; }
+  .block.sorting .item { transition: transform .22s cubic-bezier(.2,.8,.3,1); }
+  .block.sorting .item.lifted { transition: none; position: relative; z-index: 5; background: #fff; border-radius: 16px; box-shadow: 0 14px 30px rgba(0,0,0,.22); }
+
+  /* Podgląd: CV na całym ekranie, na przyciemnionym tle */
+  #viewer:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 10; background: rgba(12,16,24,.94); touch-action: none; overscroll-behavior: contain; }
+  #viewer-scroll { position: absolute; inset: 0; overflow: auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: none; }
+  #viewer-scroll::-webkit-scrollbar { display: none; }
+  #viewer-sizer { position: relative; }
+  #viewer-pages { position: absolute; width: 794px; transform-origin: 0 0; }
+  #viewer .page { box-shadow: 0 10px 34px rgba(0,0,0,.5); transition: box-shadow .45s ease; }
+  #viewer .page.tilt { box-shadow: 0 26px 52px rgba(0,0,0,.55); }
+  #viewer-close { position: fixed; z-index: 1; top: calc(10px + env(safe-area-inset-top)); right: 14px; border: 0; background: rgba(255,255,255,.16); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  /* Ten sam miękki blask co na komputerze (draft.css), tu sterowany żyroskopem: --gx przesuwa go w poziomie */
+  #viewer .page::before, #viewer .page::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity .5s ease;
+    background-size: 260% 100%; background-position: calc(80% - var(--gx, 50%) * .6) 0; background-repeat: no-repeat; }
+  #viewer .page::before { mix-blend-mode: soft-light;
+    background-image: linear-gradient(112deg, rgba(0,0,0,.6) 20%, rgba(0,0,0,.5) 29%, rgba(0,0,0,.34) 37%, rgba(60,44,30,.16) 44%, rgba(255,255,255,.22) 50%, rgba(30,38,70,.16) 56%, rgba(0,0,0,.34) 63%, rgba(0,0,0,.5) 71%, rgba(0,0,0,.6) 80%); }
+  #viewer .page::after { mix-blend-mode: multiply;
+    background-image: linear-gradient(112deg, #dfdfe5 20%, #e4e4ea 29%, #edecf1 37%, #f9f7f6 44%, #fff 50%, #f7f8fb 56%, #ecedf2 63%, #e4e4ea 71%, #dfdfe5 80%); }
+  #viewer .page.tilt::before, #viewer .page.tilt::after { opacity: 1; }
   .add-link, .block > button { padding: 9px 16px; }
   #save-dialog { margin: 24px auto auto; } /* wyżej, żeby klawiatura go nie zasłoniła */
 }

@@ -151,7 +151,7 @@
     { duration: 420, easing: 'ease-out' });
 
   document.addEventListener('version-saved', (e) => {
-    if (PHONE.matches) { bump(document.getElementById('phone-more')); return; } // na telefonie wersje są w menu ⋯
+    if (PHONE.matches) { bump(document.getElementById('phone-versions')); return; } // na telefonie wersje są pod przyciskiem z teczką u góry
     const folder = document.querySelector('#versions summary');
     if (calm.matches) { bump(folder); return; }
     // Miniatura z dwóch połówek: górna składa się na dolną, potem całość leci do teczki.
