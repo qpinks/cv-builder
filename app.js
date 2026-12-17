@@ -46,6 +46,11 @@ const L = {
       // telefon (phone.js)
       style: 'Styl', add: 'Dodaj', more: 'Więcej', done: 'Gotowe', next: 'Dalej', language: 'Język', rodoTitle: 'RODO',
       preview: 'Podgląd', close: 'Zamknij', moveItem: 'Przesuń pozycję', removeItem: 'Usuń pozycję', fitView: 'Dopasuj kartkę', reorder: 'Kolejność', reorderHint: 'Przeciągnij ⠿, aby zmienić kolejność pozycji',
+      backToCv: 'CV', newCv: 'Nowe CV', saveCurrentQ: 'Zapisać obecne CV, zanim zaczniesz nowe?', saveAndNext: 'Zapisz i dalej', dontSave: 'Nie zapisuj',
+      newType: 'Jakie CV zaczynasz?', typeBlank: 'Czysty', typeBlankText: 'Tylko imię i dane kontaktowe. Bloki dodajesz sam.',
+      typeTemplate: 'Szablonowy', typeTemplateText: 'Typowe bloki z tekstami przykładowymi: doświadczenie, wykształcenie, umiejętności, języki.',
+      pickStyle: 'Wybierz styl', createCv: 'Utwórz CV', back: 'Wstecz',
+      saveThis: 'Zapisz tę wersję w Moich CV', saveThisHint: 'Jeśli taka sama wersja jest już zapisana, drugiej kopii nie będzie.',
       introTitle: 'Dane do Twojego CV', introText: 'Wszystko, co tu wpiszesz, pojawi się na Twoim CV: imię, stanowisko, kontakt i kilka zdań o Tobie. Po „Dalej” zobaczysz kartkę CV i dodasz kolejne bloki, np. doświadczenie.', deleteBlock: 'Usuń blok',
       hint: 'Dotknij bloku, aby go zmienić. Przytrzymaj blok, aby przenieść go w inne miejsce.', hintOk: 'Rozumiem',
       undo: 'Cofnij', removedBlock: 'Usunięto blok', removedItem: 'Usunięto pozycję',
@@ -97,6 +102,11 @@ const L = {
       cvCopy: 'Duplicate', cvDelete: 'Delete', look: 'Design',
       style: 'Style', add: 'Add', more: 'More', done: 'Done', next: 'Next', language: 'Language', rodoTitle: 'GDPR',
       preview: 'Preview', close: 'Close', moveItem: 'Move entry', removeItem: 'Delete entry', fitView: 'Fit card', reorder: 'Order', reorderHint: 'Drag ⠿ to change the order of entries',
+      backToCv: 'CV', newCv: 'New CV', saveCurrentQ: 'Save the current CV before starting a new one?', saveAndNext: 'Save and continue', dontSave: 'Don\'t save',
+      newType: 'What are you starting?', typeBlank: 'Blank', typeBlankText: 'Just your name and contact details. You add the sections yourself.',
+      typeTemplate: 'From template', typeTemplateText: 'Typical sections with sample text: experience, education, skills, languages.',
+      pickStyle: 'Choose a style', createCv: 'Create CV', back: 'Back',
+      saveThis: 'Save this version in My CVs', saveThisHint: 'If the same version is already saved, no second copy is made.',
       introTitle: 'Details for your CV', introText: 'Everything you enter here will appear on your CV: name, job title, contact details and a few words about you. After “Next” you will see the CV page and can add more sections, such as experience.', deleteBlock: 'Delete section',
       hint: 'Tap a section to edit it. Press and hold a section to move it.', hintOk: 'Got it',
       undo: 'Undo', removedBlock: 'Section deleted', removedItem: 'Entry deleted',
@@ -394,7 +404,9 @@ function buildEditor() {
     $('rodo-pos').replaceChildren(...rodoButtons(cv, text));
   }
 
+  const slid = $('templates').scrollLeft; // lista stylów przewija się w bok, więc po przebudowie zostaje w tym samym miejscu
   $('templates').replaceChildren(...templateButtons(cv, text));
+  $('templates').scrollLeft = slid;
   const mono = MONO.includes(cv.template);
   $('colors').hidden = mono;
   if ($('palette')) {
@@ -578,9 +590,10 @@ function fileName(cv) {
   return who ? `CV ${who}` : tidy(cv.name) || 'CV';
 }
 
-function render() {
-  const cv = current();
-  document.title = fileName(cv);
+// Bez argumentu rysuje otwarte CV. Z argumentem (miniatury w newcv.js) rysuje podane CV i niczego nie ogłasza.
+function render(cv = current()) {
+  const real = cv === current();
+  if (real) document.title = fileName(cv);
   ASCII.begin();
   const { head, main, side } = content(cv);
   $('pages').replaceChildren();
@@ -589,7 +602,7 @@ function render() {
   if (SIDEBAR.includes(cv.template)) flow(cv, side, 'side');
   if (cv.rodo && cv.rodoBottom) dropRodo();
   fit();
-  document.dispatchEvent(new Event('rendered')); // phone.js zaznacza bloki do dotykania
+  if (real) document.dispatchEvent(new Event('rendered')); // phone.js zaznacza bloki do dotykania
 }
 
 function fit() {
@@ -676,22 +689,6 @@ $('version-add')?.addEventListener('submit', (e) => {
 $('palette')?.querySelector('summary').addEventListener('click', (e) => {
   if (MONO.includes(current().template)) e.preventDefault();
 });
-// „Zresetuj szablon”: pola i bloki wracają do zaślepek. Styl, kolor, język i nazwa wersji zostają.
-$('reset')?.addEventListener('click', () => {
-  const cv = current();
-  if (!confirm(t().confirmReset(cv.name))) return;
-  const { personal, links, blocks } = newCV(cv.lang);
-  Object.assign(cv, { personal, links, blocks, updated: Date.now() });
-  structural();
-});
-// „Czysty szablon”: zostają tylko dane osobowe (zaślepki), bez żadnych bloków.
-$('blank')?.addEventListener('click', () => {
-  const cv = current();
-  if (!confirm(t().confirmBlank(cv.name))) return;
-  const { personal, links, blocks } = newCV(cv.lang, []);
-  Object.assign(cv, { personal, links, blocks, updated: Date.now() });
-  structural();
-});
 $('adder')?.addEventListener('toggle', () => {
   if ($('adder').open) $('add-block').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 });
@@ -715,7 +712,7 @@ function printCV() {
   render();
   window.print();
 }
-$('pdf').onclick = printCV;
+$('pdf').onclick = () => requestPdf(); // okno z pytaniem o zapis wersji: newcv.js
 window.addEventListener('resize', fit);
 window.addEventListener('pagehide', save);
 

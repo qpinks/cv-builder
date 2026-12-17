@@ -20,6 +20,10 @@
 .saved { justify-content: space-between; margin-top: 10px; padding-top: 10px; border-top: 1px solid #eceff4; }
 #tools .row { flex: 1; margin: 0; }
 #tools .row button { padding: 4px 10px; }
+/* Style w jednym rzędzie przewijanym w bok, żeby kolejne nie łamały się do następnych linii */
+#tools #templates { flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; padding-right: 24px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+#tools #templates::-webkit-scrollbar { display: none; }
+#tools #templates button { flex: none; }
 #save-open { padding: 7px 18px; border-color: #14365c; color: #14365c; font-weight: 600; }
 
 /* dwa okrągłe przyciski z menu: kolor i teczka z wersjami */
@@ -56,6 +60,61 @@
 #version-add textarea { border-radius: 18px; padding: 9px 16px; }
 #version-add .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 #version-add .actions button { border-radius: 999px; padding: 8px 18px; }
+
+#new-cv::before { content: "+"; margin-right: 6px; font-weight: 600; }
+/* „Nowe CV” i „Pobierz PDF”: okna na środku ekranu */
+#new-dialog, #pdf-dialog { margin: auto; width: min(580px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 0; color: inherit; box-shadow: 0 24px 60px rgba(0,0,0,.28); border-radius: 24px; }
+#pdf-dialog { width: min(420px, calc(100vw - 32px)); }
+#new-dialog::backdrop, #pdf-dialog::backdrop { background: rgba(12,16,24,.45); }
+#new-form, #pdf-form { padding: 22px; }
+#new-form h2, #pdf-form h2 { font-size: 17px; margin: 0 0 12px; }
+#new-form .note, #pdf-form .note { margin: 0 0 12px; font-size: 14px; color: #596273; }
+#new-form input:not([type]), #new-form input[type="text"] { border-radius: 999px; padding: 9px 16px; }
+#pdf-form .check { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 15px; }
+#pdf-form .check input { width: 20px; height: 20px; margin: 0; }
+.dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.dlg-actions button { border-radius: 999px; padding: 9px 20px; }
+.dlg-actions.stack { flex-direction: column; }
+.dlg-actions.stack button { width: 100%; }
+/* Miniatura strony CV (karuzela i wybór typu): szerokość z --w */
+.tthumb { display: block; position: relative; width: var(--w, 104px); aspect-ratio: 794 / 1122; overflow: hidden; flex: none; background: #fff; border: 1px solid #c3cad4; border-radius: 4px; }
+
+/* Karuzela stylów: środkowa karta to wybór, sąsiednie są mniejsze i we mgle (rozmiar i mgłę liczy newcv.js) */
+.carousel { --w: 104px; width: 100%; }
+.tracks { position: relative; display: flex; overflow-x: auto; padding: 14px calc(50% - (var(--w) + 16px) / 2) 10px; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.tracks::-webkit-scrollbar { display: none; }
+.tracks:focus-visible { outline: 2px solid #6b8bb5; outline-offset: -2px; border-radius: 12px; }
+.tcard { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; width: calc(var(--w) + 16px); padding: 8px; border: 0; border-radius: 0; background: none; color: inherit; font-size: 14px; scroll-snap-align: center; will-change: transform, opacity; }
+.tcard:hover { background: none; }
+.tcard span:not(.tthumb) { font-weight: 500; }
+.tcard.picked span:not(.tthumb) { font-weight: 700; }
+.tcard.picked .tthumb { border-color: #14365c; box-shadow: 0 0 0 2px #14365c, 0 8px 22px rgba(20,54,92,.22); }
+.cdots { display: flex; justify-content: center; gap: 6px; margin-top: 2px; }
+.cdots b { width: 6px; height: 6px; border-radius: 50%; background: #c3cad4; transition: background-color .2s, transform .2s; }
+.cdots b.on { background: #14365c; transform: scale(1.25); }
+
+/* „Nowe CV”, kroki 2 i 3: pełna strona zamiast okna */
+#new-screen { margin: 0; padding: 0; width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: 0; background: #eef1f5; color: inherit; }
+#new-screen[open] { display: flex; flex-direction: column; }
+.ns-top { flex: none; padding: calc(12px + env(safe-area-inset-top)) 14px 6px; }
+.ns-back { display: inline-flex; align-items: center; gap: 2px; padding: 9px 16px 9px 8px; border-radius: 999px; border: 1px solid #dde2e9; background: #fff; color: #1d2430; font-size: 15px; font-weight: 600; }
+.ns-body { flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 560px; margin: 0 auto; padding: 8px 18px 18px; display: flex; flex-direction: column; align-items: center; }
+.ns-body h2 { align-self: stretch; margin: 6px 0 18px; font-size: 22px; text-align: center; }
+.ns-foot { flex: none; width: 100%; max-width: 560px; margin: 0 auto; padding: 10px 18px calc(18px + env(safe-area-inset-bottom)); }
+.ns-foot button { width: 100%; padding: 13px 20px; border-radius: 999px; font-size: 16px; font-weight: 600; }
+.step-type .ns-body { justify-content: center; }
+.opts { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+.opt { display: flex; align-items: center; gap: 18px; width: 100%; padding: 14px; border-radius: 22px; background: #fff; text-align: left; }
+.opt-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.opt b { font-size: 17px; }
+.opt small { font-size: 14px; line-height: 1.4; color: #596273; }
+.step-style .ns-body { justify-content: center; gap: 10px; max-width: none; padding-left: 0; padding-right: 0; }
+.ns-colors { width: 100%; max-width: 416px; min-height: 130px; margin-top: 14px; padding: 0 18px; }
+.ns-colors h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: #596273; text-align: center; }
+.ns-colors .note { margin: 0; text-align: center; font-size: 14px; color: #596273; }
+.ns-colors .swatches { display: grid; grid-template-columns: repeat(6, 40px); justify-content: space-between; gap: 14px 0; padding: 4px 3px; }
+.ns-colors .swatch { width: 40px; height: 40px; padding: 0; border-radius: 50%; }
+.ns-colors .swatch.on { box-shadow: 0 0 0 3px #eef1f5, 0 0 0 5px #1d2430; }
 
 /* Zapisana wersja w locie do teczki (card.js): miniatura 240 × 339 składa się na pół. */
 .fly { position: fixed; top: 0; left: 0; z-index: 20; width: 240px; height: 339.2px; perspective: 900px; transform-origin: 50% 75%; pointer-events: none; }

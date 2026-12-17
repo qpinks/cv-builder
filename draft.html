@@ -38,8 +38,7 @@
       <div id="lang" class="row"></div>
     </div>
     <div class="head-actions">
-      <button type="button" id="blank" data-i18n="blank">Czysty szablon</button>
-      <button type="button" id="reset" data-i18n="reset">Zresetuj szablon</button>
+      <button type="button" id="new-cv" data-i18n="newCv">Nowe CV</button>
     </div>
   </div>
   <p id="warning" hidden></p>
@@ -123,9 +122,25 @@
   </form>
 </dialog>
 
+<dialog id="new-dialog"><form id="new-form" onsubmit="return false"></form></dialog>
+<dialog id="new-screen"></dialog>
+
+<dialog id="pdf-dialog">
+  <form id="pdf-form">
+    <h2 data-i18n="pdf">Pobierz PDF</h2>
+    <label class="check"><input type="checkbox" id="pdf-save" checked> <span data-i18n="saveThis">Zapisz tę wersję w Moich CV</span></label>
+    <p class="note" data-i18n="saveThisHint"></p>
+    <div class="dlg-actions">
+      <button type="button" id="pdf-cancel" data-i18n="cancel">Anuluj</button>
+      <button class="on" data-i18n="pdf">Pobierz PDF</button>
+    </div>
+  </form>
+</dialog>
+
 <script src="ascii.js"></script>
 <script src="app.js"></script>
 <script src="card.js"></script>
+<script src="newcv.js"></script>
 <script src="phone.js"></script>
 </body>
 </html>

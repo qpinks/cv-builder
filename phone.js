@@ -59,6 +59,8 @@
     window.scrollTo(0, 0);
   }
 
+  const BACK_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+
   // Formularz: tytuł u góry, widać tylko dane osobowe albo jeden blok.
   function paint() {
     const cv = current();
@@ -67,7 +69,12 @@
     const block = screen?.name === 'block' && cv.blocks.find((b) => b.id === screen.block);
     if (screen?.name === 'block' && !block) { leave(); return; } // blok właśnie usunięto
     $('screen-title').textContent = !screen ? '' : block ? text.types[block.type].label : text.personalTitle;
-    $('screen-done').textContent = screen?.intro ? text.ui.next : text.ui.done;
+    // Na starcie „Dalej”, potem „‹ CV”: przycisk wraca na kartkę i nic nie zatwierdza.
+    if (screen?.intro) $('screen-done').textContent = text.ui.next;
+    else {
+      $('screen-done').innerHTML = BACK_ICON; // stały rysunek, bez tekstu użytkownika
+      $('screen-done').append(el('span', { textContent: text.ui.backToCv }));
+    }
     $('intro').hidden = !screen?.intro;
     $('intro-next').hidden = !screen?.intro;
     $('intro-lang').replaceChildren(...langButtons(cv));
@@ -96,7 +103,15 @@
     ? el('p', { className: 'note', textContent: text.bwOnly })
     : el('div', { className: 'swatches' }, ...colorButtons(cv));
 
+  // Miniatury w karuzeli rysują kartkę od nowa (newcv.js), a to znowu woła fillSheet: drugie wejście pomijamy.
+  let filling = false;
   function fillSheet() {
+    if (filling) return;
+    filling = true;
+    try { fillSheetNow(); } finally { filling = false; }
+  }
+
+  function fillSheetNow() {
     if (layer?.kind !== 'sheet') return;
     const cv = current();
     const text = t();
@@ -109,8 +124,10 @@
       style: () => {
         const slot = el('div', { className: 'color-slot' }, colorArea(cv, text));
         slot.dataset.mono = MONO.includes(cv.template) ? '1' : '0';
-        return [heading(text.ui.style), el('div', { className: 'grid' }, ...templateButtons(cv, text)),
-          el('h3', { textContent: text.ui.color }), slot];
+        // Środkowa karta zmienia styl od razu, więc kartka nad arkuszem zmienia się, gdy się przewija.
+        const carousel = styleCarousel(cv, text, { width: 96, onSelect: (id) => motion.restyle(() => { cv.template = id; structural(); }) });
+        carousel.dataset.color = cv.color;
+        return [heading(text.ui.style), carousel, el('h3', { textContent: text.ui.color }), slot];
       },
       add: () => addSheet(cv, text),
       menu: () => menuSheet(cv, text),
@@ -128,7 +145,12 @@
   function patchStyle(cv, text) {
     const mono = MONO.includes(cv.template);
     const before = panel.offsetHeight;
-    [...panel.querySelectorAll('.grid button')].forEach((b, i) => b.classList.toggle('on', TEMPLATES[i] === cv.template));
+    const carousel = panel.querySelector('.carousel');
+    carousel.mark(cv.template);
+    if (carousel.dataset.color !== cv.color) { // kolor zmienia też miniatury
+      carousel.dataset.color = cv.color;
+      carousel.refresh(cv);
+    }
     const slot = panel.querySelector('.color-slot');
     if ((slot.dataset.mono === '1') === mono) {
       [...slot.querySelectorAll('.swatch')].forEach((b, i) => b.classList.toggle('on', COLORS[i] === cv.color));
@@ -508,7 +530,7 @@
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && viewerOpen) leave(); });
   $('phone-pdf').addEventListener('click', () => {
     if (stubs(current(), t()).length) openSheet('stubs');
-    else printCV();
+    else requestPdf();
   });
 
   function addSheet(cv, text) {
@@ -548,9 +570,7 @@
       el('h3', { textContent: text.ui.rodoTitle }),
       el('label', { className: 'check' }, rodo, el('span', { textContent: text.ui.rodoCheck })),
       cv.rodo && el('div', { className: 'row two' }, ...rodoButtons(cv, text)),
-      el('div', { className: 'row two end' },
-        button(text.ui.blank, later(() => $('blank').click())),
-        button('↺ ' + text.ui.reset, later(() => $('reset').click())))
+      button('+ ' + text.ui.newCv, later(() => openNewCV()), { className: 'outline new' })
     ];
   }
 
@@ -580,7 +600,7 @@
     return [heading(text.ui.stubsTitle), el('p', { className: 'note', textContent: text.ui.stubsText }),
       el('div', { className: 'list' }, ...rows),
       el('div', { className: 'row two end' },
-        button(text.ui.stubsAnyway, () => { leave(); printCV(); }),
+        button(text.ui.stubsAnyway, () => { leave(); requestPdf(); }),
         button(text.ui.stubsFix, found[0].open, { className: 'on' }))];
   }
 

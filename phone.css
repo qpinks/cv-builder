@@ -39,7 +39,10 @@
   #screen-order:not([hidden]) { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 9px 14px; border: 1px solid #dde2e9; border-radius: 999px; background: #fff; color: #1d2430; font-size: 14px; font-weight: 600; }
   #screen-order[aria-pressed="true"] { border-color: #14365c; background: #dbe6f4; color: #14365c; }
   #screen-top.tabbed #screen-title { display: none; }
-  #screen-top.tabbed #screen-done { margin-left: auto; }
+  #screen-top.tabbed #screen-order { margin-left: auto; }
+  /* „‹ CV”: wraca na kartkę, niczego nie zatwierdza, bo zmiany zapisują się od razu */
+  #screen-top.tabbed #screen-done { order: -1; display: inline-flex; align-items: center; gap: 2px; padding: 9px 16px 9px 8px; border: 1px solid #dde2e9; background: #fff; color: #1d2430; }
+  #screen-done svg { flex: none; }
   #order-hint:not([hidden]) { display: block; flex: 0 0 100%; margin: 0; padding: 6px 2px 4px; color: #14365c; font-size: 14px; line-height: 1.35; }
   /* Stęga bloków pod nagłówkiem: w kolejności z CV, aktywny wyróżniony, przewija się w bok */
   #screen-tabs:not([hidden]) { position: relative; flex: 0 0 calc(100% + 28px); display: flex; gap: 6px; margin: 0 -14px; padding: 2px 14px 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
@@ -179,5 +182,8 @@
     background: linear-gradient(112deg, rgba(10,10,40,.125) 20%, rgba(10,10,40,.105) 29%, rgba(10,10,40,.07) 37%, rgba(10,10,40,.02) 44%, rgba(255,255,255,.2) 50%, rgba(10,10,40,.025) 56%, rgba(10,10,40,.075) 63%, rgba(10,10,40,.105) 71%, rgba(10,10,40,.125) 80%); }
   #viewer .glare.on { opacity: 1; transition: opacity .5s ease; }
   .add-link, .block > button { padding: 9px 16px; }
-  #save-dialog { margin: 24px auto auto; } /* wyżej, żeby klawiatura go nie zasłoniła */
+  #save-dialog, #new-dialog, #pdf-dialog { margin: 24px auto auto; } /* wyżej, żeby klawiatura go nie zasłoniła */
+  #new-dialog { max-height: calc(100vh - 48px); overflow-y: auto; }
+  .sheet-panel .carousel { margin: 0 -16px; width: calc(100% + 32px); }
+  .sheet-panel .tcard { padding: 6px; border-radius: 0; font-size: 13px; }
 }
