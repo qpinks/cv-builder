@@ -145,7 +145,12 @@
      a blask tylko zmienia przezroczystość i położenie. Włączanie i wyłączanie warstw albo cienia zmusza telefon
      do ponownego malowania całej A4 i kartka „sypie się” na kafelki. */
   #viewer .page { box-shadow: 0 16px 44px rgba(0,0,0,.5); transform: perspective(1800px) rotateX(0deg) rotateY(0deg); }
-  #viewer-close { position: fixed; z-index: 1; top: calc(10px + env(safe-area-inset-top)); right: 14px; border: 0; background: rgba(255,255,255,.2); color: #fff; }
+  #viewer-close { position: fixed; z-index: 1; top: calc(10px + env(safe-area-inset-top)); right: 14px; }
+  /* Oba przyciski są ciemne z jasną obwódką: widać je i na przyciemnionym tle, i na białej powiększonej kartce */
+  #viewer-close, #viewer-fit { border: 1px solid rgba(255,255,255,.3); background: rgba(24,30,42,.86); color: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+  /* Przycisk „dopasuj kartkę”: pojawia się tylko przy powiększeniu i płynnie wraca do widoku, w którym kartka reaguje na żyroskop */
+  #viewer-fit { position: fixed; z-index: 1; top: calc(10px + env(safe-area-inset-top)); right: 66px; opacity: 0; transform: scale(.8); pointer-events: none; transition: opacity .22s ease, transform .22s ease; }
+  #viewer-fit.on { opacity: 1; transform: none; pointer-events: auto; }
   /* Ten sam miękki blask co na komputerze (draft.css): jasny środek (błyska na ciemnych polach) i szare brzegi, sterowany żyroskopem.
      Zwykłe półprzezroczyste kolory zamiast trybów mieszania (multiply, soft-light), bo te są dla telefonu ciężkie.
      Warstwa ma 260% szerokości kartki, phone.js przesuwa ją w poziomie. */

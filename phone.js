@@ -488,7 +488,7 @@
 
   function bar() {
     const text = t();
-    const names = { 'phone-more': text.ui.more, 'phone-versions': text.ui.myCvs, 'phone-view': text.ui.preview, 'phone-add': text.ui.addBlock, 'viewer-close': text.ui.close };
+    const names = { 'phone-more': text.ui.more, 'phone-versions': text.ui.myCvs, 'phone-view': text.ui.preview, 'phone-add': text.ui.addBlock, 'viewer-close': text.ui.close, 'viewer-fit': text.ui.fitView };
     for (const [id, name] of Object.entries(names)) {
       $(id).title = name;
       $(id).setAttribute('aria-label', name);
@@ -767,11 +767,16 @@
   let vMotion = 0; // klatka animacji: rozpęd albo płynne przybliżenie
   let vLastTap = null;
   let vToken = 0;
+  let vFollow = 0; // klatka pętli, która wygładza powiększenie za palcami
+  let vFollowAt = 0;
+  let vShown = 1; // powiększenie pokazane na ekranie; goni to, które zadają palce
+  let vFitOn = false; // czy przycisk „dopasuj kartkę” jest widoczny
+  const fit = $('viewer-fit');
   let vTop = VTOP; // miejsce nad kartką: tyle, ile kartka ma nad sobą na ekranie CV, żeby Podgląd otwierał się dokładnie nad nią
   let vHome = 0; // przewinięcie Podglądu tuż po otwarciu: wtedy kartka leży dokładnie nad kartką z ekranu CV
   let vZoomAnim = false; // trwa płynne przybliżenie po podwójnym dotknięciu
-  const FLAT_MS = 220; // tyle trwa wygaszanie przechyłu i blasku, zanim kartka zacznie się powiększać
-  const CATCH_MS = 160; // potem powiększenie dogania palce
+  const FLAT_MS = 140; // tyle trwa wygaszanie przechyłu i blasku; powiększenie rusza, gdy kartka jest już w 30% płaska
+  const SMOOTH_MS = 60; // powiększenie dogania palce z takim opóźnieniem (wygładza drgania)
   const CLOSE_AT = 0.8; // zsunięcie palców poniżej tej części gestu zamyka Podgląd
   const PULL_FROM = 12; // martwa strefa, zanim kartka zacznie iść za palcem w dół
   const PULL_CLOSE = 120; // o tyle trzeba pociągnąć kartkę w dół, żeby Podgląd się zamknął
@@ -796,6 +801,15 @@
     vLayout();
     vScroll.scrollLeft = p.px * vBase * vZoom + VX - x;
     vScroll.scrollTop = p.py * vBase * vZoom + vTop - y;
+    vFitUpdate();
+  }
+
+  // Przycisk „dopasuj kartkę” jest widoczny tylko przy powiększeniu.
+  function vFitUpdate() {
+    const on = viewerOpen && vZoom > 1.05;
+    if (on === vFitOn) return;
+    vFitOn = on;
+    fit.classList.toggle('on', on);
   }
 
   function openViewer(pinch) {
@@ -822,8 +836,9 @@
     vHome = vScroll.scrollTop;
     // Kartka stoi dokładnie nad swoją kopią z ekranu CV, więc rozjaśnia się tylko tło (bez podwojonego tekstu).
     if (!CALM.matches) {
-      viewer.animate([{ backgroundColor: 'rgba(12,16,24,0)' }, { backgroundColor: BACK }], { duration: 220, easing: 'ease-out' });
-      $('viewer-close').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
+      const ms = pinch ? 140 : 220; // przy rozsunięciu palców tło ciemnieje szybciej, żeby nie rozpraszało
+      viewer.animate([{ backgroundColor: 'rgba(12,16,24,0)' }, { backgroundColor: BACK }], { duration: ms, easing: 'ease-out' });
+      $('viewer-close').animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms });
     }
     startTilt();
     if (pinch) vPinch(pinch);
@@ -860,11 +875,15 @@
     for (const a of viewer.getAnimations({ subtree: true })) a.cancel();
     viewer.style.backgroundColor = '';
     vScroll.style.transform = '';
+    vFitOn = false;
+    fit.classList.remove('on');
   }
 
   function stopMotion() {
     if (vMotion) cancelAnimationFrame(vMotion);
     vMotion = 0;
+    if (vFollow) cancelAnimationFrame(vFollow);
+    vFollow = 0;
     vZoomAnim = false;
   }
 
@@ -872,15 +891,32 @@
   const vPan = (t, top = vZoom < 1.05 && vScroll.scrollTop <= 1) => { vGesture = { mode: 'pan', x0: t.clientX, y0: t.clientY, sl: vScroll.scrollLeft, st: vScroll.scrollTop,
     last: { x: t.clientX, y: t.clientY, at: performance.now() }, vx: 0, vy: 0, moved: false, since: performance.now(), top, pull: 0 }; };
 
-  function vPinch(ts) {
+  // closable: gest zaczął się przy powiększeniu 1, więc zsunięcie palców zamyka Podgląd. Cofanie z powiększenia nigdy nie zamyka.
+  function vPinch(ts, closable = vZoom < 1.05) {
     const m = middle(ts);
-    vGesture = { mode: 'pinch', d0: Math.max(1, gap(ts)), z0: vZoom, raw: vZoom, p: vPoint(m.x, m.y), m, moved: true };
+    vGesture = { mode: 'pinch', d0: Math.max(1, gap(ts)), z0: vZoom, raw: vZoom, p: vPoint(m.x, m.y), m, moved: true, closable };
+    vShown = vZoom;
+    vFollowAt = performance.now();
+    if (!vFollow) vFollow = requestAnimationFrame(vFollowStep);
   }
 
-  // Przy powiększeniu 1 kartka najpierw się prostuje (tilt.gate rośnie od 0 do 1), a dopiero potem powiększenie dogania palce.
-  function vPinchApply(g) {
+  // Powiększenie, jakie zadają palce. Przy powiększeniu 1 kartka najpierw zaczyna się prostować (tilt.gate rośnie od 0 do 1).
+  function vTarget(g) {
     const gate = tilt ? 1 - (1 - tilt.gate) ** 3 : 1;
-    vSet(1 + (g.raw - 1) * gate, g.p, g.m.x, g.m.y);
+    return 1 + (g.raw - 1) * gate;
+  }
+
+  // Pętla wygładzająca: pokazane powiększenie dogania zadane z lekkim opóźnieniem, więc drgania palców nie szarpią kartką.
+  function vFollowStep(now) {
+    vFollow = 0;
+    const g = vGesture;
+    if (!viewerOpen || !g || g.mode !== 'pinch') return;
+    const dt = clamp(now - vFollowAt, 0, 50);
+    vFollowAt = now;
+    vShown += (vTarget(g) - vShown) * (1 - Math.exp(-dt / SMOOTH_MS));
+    vSet(vShown, g.p, g.m.x, g.m.y);
+    vShown = vZoom; // poza zakresem 1…VMAX nic się nie „nawija”
+    vFollow = requestAnimationFrame(vFollowStep);
   }
 
   // Tło Podglądu: k = 1 pełne przyciemnienie, mniej = jaśniejsze (sama kartka zostaje, więc nic się nie przemalowuje).
@@ -888,9 +924,9 @@
     viewer.style.backgroundColor = k >= 1 ? '' : `rgba(12,16,24,${(0.94 * k).toFixed(3)})`;
   }
 
-  // Zsuwanie palców poniżej początkowego rozmiaru rozjaśnia tło: widać, że puszczenie albo dalszy ruch zamknie Podgląd.
+  // Zsuwanie palców poniżej początkowego rozmiaru lekko rozjaśnia tło (najwyżej do 85%), żeby nie przeświecał ekran CV.
   function vDim(raw) {
-    vBackdrop(raw < 1 ? clamp(0.3 + 0.7 * (raw - CLOSE_AT) / (1 - CLOSE_AT), 0.3, 1) : 1);
+    vBackdrop(raw < 1 ? clamp(1 - 0.15 * (1 - raw) / (1 - CLOSE_AT), 0.85, 1) : 1);
   }
 
   // Tło wraca do pełnego przyciemnienia płynnie.
@@ -904,7 +940,7 @@
   // Kartka idzie za palcem w dół, tło jaśnieje.
   function vPull(px) {
     vScroll.style.transform = px ? `translateY(${px.toFixed(1)}px)` : '';
-    vBackdrop(1 - clamp(px / 420, 0, 0.75));
+    vBackdrop(1 - clamp(px / 600, 0, 0.2));
   }
 
   function vPullBack(px) {
@@ -926,10 +962,11 @@
     const ts = e.touches;
     if (g.mode === 'pinch' && ts.length >= 2) {
       g.m = middle(ts);
-      g.raw = g.z0 * gap(ts) / g.d0;
-      if (g.raw < CLOSE_AT) { vGesture = null; leave(); return; } // palce zsunięte poniżej rozmiaru 1: wracamy do formularza
-      vDim(g.raw);
-      vPinchApply(g);
+      g.raw = g.z0 * gap(ts) / g.d0; // powiększenie ustawia pętla wygładzająca (vFollowStep)
+      if (g.closable) {
+        if (g.raw < CLOSE_AT) { vGesture = null; leave(); return; } // palce zsunięte poniżej rozmiaru 1: wracamy do formularza
+        vDim(g.raw);
+      }
     } else if (g.mode === 'pan' && ts.length === 1) {
       const t = ts[0];
       const now = performance.now();
@@ -952,11 +989,13 @@
     if (!g) return;
     const left = e.touches.length;
     if (g.mode === 'pinch') {
-      if (left >= 2) return vPinch(e.touches);
+      if (left >= 2) return vPinch(e.touches, g.closable);
       vGesture = null;
       vUndim();
-      if (left === 1) { vPan(e.touches[0], false); vGesture.moved = true; } // jeden palec został: dalej przesuwa
-      else if (vZoom < 1.03) vZoomTo(1, vScroll.clientWidth / 2, vScroll.clientHeight / 2);
+      const want = clamp(g.raw, 1, VMAX); // tyle chciały palce; pokazane powiększenie dochodzi do tego płynnie
+      if (left === 1) { vSet(want, g.p, g.m.x, g.m.y); vPan(e.touches[0], false); vGesture.moved = true; } // jeden palec został: dalej przesuwa
+      else if (want < 1.03) vZoomTo(1, vScroll.clientWidth / 2, vScroll.clientHeight / 2);
+      else if (Math.abs(want - vZoom) > 0.01) vZoomTo(want, g.m.x, g.m.y, 200);
       return;
     }
     if (left > 0) return;
@@ -984,17 +1023,19 @@
     }
   }
 
-  function vZoomTo(target, x, y) {
+  // Płynne przejście do powiększenia target z punktem x, y pod palcem. inOut: łagodny start i koniec (dla przycisku).
+  function vZoomTo(target, x, y, ms = 240, inOut = false) {
     stopMotion();
     const from = vZoom;
     const p = vPoint(x, y);
-    const wait = tilt && tilt.flat < 1 ? FLAT_MS * (1 - tilt.flat) : 0; // najpierw kartka się prostuje, potem rośnie
+    const wait = tilt ? FLAT_MS * Math.max(0, 0.3 - tilt.flat) : 0; // blask i przechył zaczynają gasnąć chwilę przed powiększeniem
     const start = performance.now() + wait;
-    const ms = CALM.matches ? 0 : 240;
+    const dur = CALM.matches ? 0 : ms;
     vZoomAnim = true;
     const step = (now) => {
-      const k = ms ? clamp((now - start) / ms, 0, 1) : 1;
-      if (k > 0) vSet(from + (target - from) * (1 - (1 - k) ** 3), p, x, y);
+      const k = dur ? clamp((now - start) / dur, 0, 1) : 1;
+      const e = inOut ? (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2) : 1 - (1 - k) ** 3;
+      if (k > 0) vSet(from + (target - from) * e, p, x, y);
       vMotion = k < 1 ? requestAnimationFrame(step) : 0;
       if (k >= 1) vZoomAnim = false;
     };
@@ -1023,7 +1064,7 @@
   const swallow = (e) => { if (e.cancelable) e.preventDefault(); };
   // Dotyk przycisku zamknięcia zostaje w spokoju, żeby przeglądarka zrobiła z niego zwykłe kliknięcie.
   const onViewer = (fn) => (e) => {
-    if (e.target.closest('#viewer-close')) return;
+    if (e.target.closest('#viewer-close, #viewer-fit')) return;
     swallow(e);
     fn(e);
   };
@@ -1031,6 +1072,8 @@
   viewer.addEventListener('touchmove', onViewer(vMove), { passive: false });
   viewer.addEventListener('touchend', onViewer(vEnd), { passive: false });
   viewer.addEventListener('touchcancel', () => { vGesture = null; });
+  // „Dopasuj kartkę”: płynnie wraca do powiększenia 1, w którym kartka znów reaguje na żyroskop.
+  fit.addEventListener('click', () => { if (viewerOpen) vZoomTo(1, vScroll.clientWidth / 2, vScroll.clientHeight / 2, 380, true); });
   window.addEventListener('resize', () => { if (viewerOpen) vLayout(); });
 
   // Rozsunięcie dwóch palców na kartce na ekranie CV otwiera Podgląd i od razu powiększa.
@@ -1119,12 +1162,11 @@
       t.gate = 0;
     } else {
       t.flat = Math.min(1, t.flat + dt / FLAT_MS);
-      t.gate = t.flat >= 1 ? Math.min(1, t.gate + dt / CATCH_MS) : 0;
-      if (vGesture?.mode === 'pinch' && t.gate < 1 && vGesture.m) vPinchApply(vGesture); // palce stoją, a powiększenie nadal dogania
+      t.gate = clamp((t.flat - 0.3) / 0.7, 0, 1); // powiększenie rusza, gdy kartka jest już w 30% płaska, i dochodzi do pełnego razem z nią
     }
     const cur = [t.x, t.y, t.gx, t.gy];
     const target = free ? [-t.db * TILT, -t.dg * TILT, 50 - t.dg * 45, 50 + t.db * 45] : [0, 0, 50, 50];
-    const k = 1 - Math.exp(-dt / (free ? 90 : 55));
+    const k = 1 - Math.exp(-dt / (free ? 90 : 40));
     const plain = !free && t.flat >= 1; // kartka całkiem płaska i blask zgaszony: przestajemy pisać style
     const next = plain ? [0, 0, 50, 50] : cur.map((v, i) => v + (target[i] - v) * k);
     const same = next.every((v, i) => Math.abs(v - cur[i]) < 0.004) && t.glare === free && t.plain === plain;
