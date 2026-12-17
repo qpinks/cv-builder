@@ -66,7 +66,7 @@
     const screen = layer?.kind === 'screen' ? layer : null;
     const block = screen?.name === 'block' && cv.blocks.find((b) => b.id === screen.block);
     if (screen?.name === 'block' && !block) { leave(); return; } // blok właśnie usunięto
-    $('screen-title').textContent = !screen ? '' : ordering ? text.ui.reorder : block ? text.types[block.type].label : text.personalTitle;
+    $('screen-title').textContent = !screen ? '' : block ? text.types[block.type].label : text.personalTitle;
     $('screen-done').textContent = screen?.intro ? text.ui.next : text.ui.done;
     $('intro').hidden = !screen?.intro;
     $('intro-next').hidden = !screen?.intro;
@@ -75,10 +75,7 @@
     navUpdate();
   }
 
-  $('screen-done').addEventListener('click', () => {
-    if (ordering) { exitOrdering(true); paint(); return; } // w trybie kolejności „Gotowe” kończy tylko ten tryb
-    leave();
-  });
+  $('screen-done').addEventListener('click', leave);
   // Duży przycisk na dole formularza zamiast krzyżyka w nagłówku bloku (krzyżyk wyglądał jak „zamknij”).
   $('block-delete').addEventListener('click', () => {
     $('blocks').querySelector('.block.open .block-head .remove')?.click();
@@ -628,21 +625,8 @@
 
   const GRIP = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/></svg>'; // stały rysunek, bez tekstu użytkownika
 
-  const ARROWS = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M5 7l3-3 3 3M16 20V4M13 17l3 3 3-3"/></svg>';
-
   function decorateItems() {
     const { moveItem, removeItem } = t().ui;
-    // Przycisk „Kolejność” nad pozycjami bloku (tylko gdy jest co przestawiać)
-    for (const blockEl of $('blocks').querySelectorAll('.block')) {
-      const count = blockEl.querySelectorAll(':scope > .item').length;
-      const has = blockEl.querySelector(':scope > .reorder-bar');
-      if (count < 2) { has?.remove(); continue; }
-      if (has) continue;
-      const button = el('button', { type: 'button', className: 'reorder' });
-      button.innerHTML = ARROWS; // stały rysunek, bez tekstu użytkownika
-      button.append(t().ui.reorder);
-      blockEl.prepend(el('div', { className: 'reorder-bar' }, button));
-    }
     for (const side of $('blocks').querySelectorAll('.item-side')) {
       if (side.querySelector('.grip')) continue;
       const grip = el('button', { type: 'button', className: 'grip', title: moveItem });
@@ -750,10 +734,6 @@
     nodes.forEach((n) => foldTo(n, foldSize(n), false));
   }
 
-  $('blocks').addEventListener('click', (e) => {
-    const button = e.target.closest('.reorder');
-    if (button) enterOrdering(button.closest('.block'));
-  });
   $('blocks').addEventListener('contextmenu', (e) => { if (ordering) e.preventDefault(); }); // długi dotyk nie otwiera menu „Kopiuj”
 
   function startSort(grip, e) {
@@ -1339,10 +1319,11 @@
     return area[t.active] >= area[best] * 0.85 ? t.active : best;
   }
 
-  /* ---------- Poprzedni i następny blok w formularzu, bez wychodzenia na CV ---------- */
+  /* ---------- Stęga bloków pod nagłówkiem formularza: przejście do innego bloku bez wychodzenia na CV ---------- */
 
-  const navPrev = $('nav-prev');
-  const navNext = $('nav-next');
+  const tabs = $('screen-tabs');
+  const orderButton = $('screen-order');
+  let tabsKey = ''; // z czego zbudowano stęgę, żeby nie budować jej od nowa, gdy nic się nie zmieniło
 
   // Kolejność jak na CV: najpierw dane osobowe, potem bloki od góry do dołu.
   function screenList() {
@@ -1351,37 +1332,57 @@
       ...current().blocks.map((b) => ({ name: 'block', block: b.id, label: b.title.trim() || text.types[b.type].label }))];
   }
 
-  function navAt(list) {
-    return list.findIndex((s) => s.name === layer.name && s.block === (layer.block || null));
-  }
+  const navAt = (list) => list.findIndex((s) => s.name === layer.name && s.block === (layer.block || null));
 
   function navUpdate() {
-    const show = layer?.kind === 'screen' && !layer.intro && !ordering;
-    $('screen-nav').hidden = !show;
+    const show = layer?.kind === 'screen' && !layer.intro;
+    $('screen-top').classList.toggle('tabbed', show); // nazwę bloku pokazuje aktywna zakładka, więc tytuł znika
+    tabs.hidden = !show || Boolean(ordering); // w trybie kolejności zamiast zakładek jest podpowiedź
+    $('order-hint').hidden = !ordering;
+    $('order-hint').textContent = t().ui.reorderHint;
+    const block = show && layer.name === 'block' ? current().blocks.find((b) => b.id === layer.block) : null;
+    orderButton.hidden = !block || block.items.length < 2; // przestawiać można dopiero od dwóch pozycji
+    orderButton.setAttribute('aria-pressed', String(Boolean(ordering)));
+    orderButton.querySelector('span').textContent = t().ui.reorder;
     if (!show) return;
-    const text = t();
     const list = screenList();
-    const at = navAt(list);
-    for (const [button, target, word] of [[navPrev, list[at - 1], text.ui.prevBlock], [navNext, list[at + 1], text.ui.nextBlock]]) {
-      button.querySelector('span').textContent = target ? target.label : '';
-      button.setAttribute('aria-label', target ? `${word}: ${target.label}` : word);
-      button.setAttribute('aria-disabled', String(!target));
+    const key = list.map((s) => s.label).join('|');
+    if (key !== tabsKey) {
+      tabsKey = key;
+      tabs.replaceChildren(...list.map((s, i) => {
+        const tab = el('button', { type: 'button', textContent: s.label });
+        tab.setAttribute('role', 'tab');
+        tab.dataset.i = String(i);
+        return tab;
+      }));
     }
+    const at = navAt(list);
+    [...tabs.children].forEach((tab, i) => tab.setAttribute('aria-selected', String(i === at)));
+    const active = tabs.children[at];
+    if (active) tabs.scrollTo({ left: active.offsetLeft - (tabs.clientWidth - active.offsetWidth) / 2, behavior: CALM.matches ? 'auto' : 'smooth' });
   }
 
-  function navStep(step) {
-    if (!layer || layer.kind !== 'screen' || layer.intro || ordering) return;
-    const list = screenList();
-    const target = list[navAt(list) + step];
-    if (!target) return;
+  function navTo(i) {
+    if (!layer || layer.kind !== 'screen' || layer.intro) return;
+    const target = screenList()[i];
+    if (!target || (target.name === layer.name && target.block === (layer.block || null))) return;
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    exitOrdering(false);
     layer = { ...layer, name: target.name, block: target.block };
     body.dataset.screen = target.name;
     paint();
     window.scrollTo(0, 0);
   }
-  navPrev.addEventListener('click', () => navStep(-1));
-  navNext.addEventListener('click', () => navStep(1));
+  tabs.addEventListener('click', (e) => {
+    const tab = e.target.closest('button');
+    if (tab) navTo(Number(tab.dataset.i));
+  });
+
+  orderButton.addEventListener('click', () => {
+    if (ordering) { exitOrdering(true); paint(); return; }
+    const open = $('blocks').querySelector('.block.open');
+    if (open) enterOrdering(open);
+  });
 
   /* ---------- Łączenie z app.js ---------- */
 
