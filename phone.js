@@ -72,6 +72,10 @@
   }
 
   $('screen-done').addEventListener('click', leave);
+  // Duży przycisk na dole formularza zamiast krzyżyka w nagłówku bloku (krzyżyk wyglądał jak „zamknij”).
+  $('block-delete').addEventListener('click', () => {
+    $('blocks').querySelector('.block.open .block-head .remove')?.click();
+  });
   $('intro-next').addEventListener('click', leave);
 
   function openSheet(name) {
@@ -103,10 +107,61 @@
   const heading = (textContent) => el('h2', { textContent });
   sheet.addEventListener('click', (e) => { if (e.target === sheet) leave(); });
 
-  /* ---------- Kartka: każdy blok dostaje ramkę, którą można dotknąć i przytrzymać ---------- */
+  // Arkusz można ściągnąć palcem w dół. Gdy jego treść jest przewinięta, palec najpierw ją przewija.
+  let pull = null;
+  panel.addEventListener('touchstart', (e) => {
+    pull = e.touches.length === 1 ? { y0: e.touches[0].clientY, moving: false, dy: 0, speed: 0 } : null;
+  }, { passive: true });
+  panel.addEventListener('touchmove', (e) => {
+    if (!pull) return;
+    const y = e.touches[0].clientY;
+    if (!pull.moving) {
+      if (y < pull.y0 - 2 || panel.scrollTop > 0) { pull = null; return; } // przewijanie treści, nie zamykanie
+      if (y < pull.y0 + 3) return; // palec jeszcze prawie stoi
+      pull.moving = true;
+      pull.y0 = y;
+      pull.last = { y, at: e.timeStamp };
+      for (const a of panel.getAnimations()) a.finish(); // wjazd arkusza nie może walczyć z palcem
+      panel.classList.add('pulling');
+    }
+    if (e.cancelable) e.preventDefault();
+    pull.dy = Math.max(0, y - pull.y0);
+    pull.speed = (y - pull.last.y) / Math.max(1, e.timeStamp - pull.last.at);
+    pull.last = { y, at: e.timeStamp };
+    panel.style.transform = `translateY(${pull.dy}px)`;
+    sheet.style.setProperty('--pull', Math.min(1, pull.dy / panel.offsetHeight).toFixed(3));
+  }, { passive: false });
+  const release = () => {
+    if (!pull?.moving) { pull = null; return; }
+    const { dy, speed } = pull;
+    pull = null;
+    panel.classList.remove('pulling');
+    if (dy > Math.min(120, panel.offsetHeight / 3) || speed > 0.5) {
+      // Arkusz zjeżdża do końca, dopiero potem znika.
+      panel.style.transform = 'translateY(100%)';
+      sheet.style.setProperty('--pull', '1');
+      setTimeout(() => {
+        sheet.hidden = true; // od razu, zanim przeglądarka obsłuży „wstecz”
+        leave();
+        panel.style.transform = '';
+        sheet.style.removeProperty('--pull');
+      }, 200);
+    } else {
+      panel.style.transform = '';
+      sheet.style.removeProperty('--pull');
+    }
+  };
+  panel.addEventListener('touchend', release);
+  panel.addEventListener('touchcancel', release);
+
+  /* ---------- Kartka: każdy blok ma niewidoczną ramkę, którą można dotknąć i przytrzymać ---------- */
+
+  const PAD = 8; // o tyle ramka wystaje poza blok, jeśli obok jest miejsce
+  let layout = new Map(); // id bloku → { top, bottom } w dokumencie; według tego wybieramy miejsce przy przenoszeniu
 
   function mark() {
     for (const old of pages.querySelectorAll('.hit')) old.remove();
+    layout = new Map();
     if (!PHONE.matches) return;
     const boxes = new Map();
     [...pages.children].forEach((page, p) => {
@@ -124,13 +179,42 @@
           : { page, area, id: node.dataset.block, ...box });
       }
     });
-    for (const b of boxes.values()) {
-      const pad = b.area === 'head' ? -12 : 9; // nagłówek ma własne marginesy, resztę lekko poszerzamy
-      const hit = el('div', { className: 'hit' + (b.id === flashId ? ' flash' : '') });
+    const list = [...boxes.values()];
+    for (const b of list) {
+      const base = b.area === 'head' ? -12 : PAD; // nagłówek ma własne marginesy, resztę lekko poszerzamy
+      b.pad = { top: base, right: base, bottom: base, left: base };
+    }
+    // Ramki sąsiadów nigdy na siebie nie zachodzą: każda bierze najwyżej połowę odstępu między nimi.
+    const near = (a1, a2, b1, b2) => a1 < b2 + 2 * PAD && b1 < a2 + 2 * PAD;
+    const half = (gap) => Math.floor(gap / 2) - 1;
+    for (const a of list) {
+      for (const b of list) {
+        if (a === b || a.page !== b.page) continue;
+        if (near(a.left, a.right, b.left, b.right)) {
+          if (b.top >= a.bottom) a.pad.bottom = Math.min(a.pad.bottom, half(b.top - a.bottom));
+          if (b.bottom <= a.top) a.pad.top = Math.min(a.pad.top, half(a.top - b.bottom));
+        }
+        if (near(a.top, a.bottom, b.top, b.bottom)) {
+          if (b.left >= a.right) a.pad.right = Math.min(a.pad.right, half(b.left - a.right));
+          if (b.right <= a.left) a.pad.left = Math.min(a.pad.left, half(a.left - b.right));
+        }
+      }
+    }
+    for (const b of list) {
+      const hit = el('div', { className: 'hit' + (b.id === flashId ? ' flash' : '') + (drag && b.id === drag.id ? ' lifted' : '') });
       hit.dataset.block = b.id;
       hit.dataset.area = b.area;
-      Object.assign(hit.style, { left: `${b.left - pad}px`, top: `${b.top - pad}px`, width: `${b.right - b.left + 2 * pad}px`, height: `${b.bottom - b.top + 2 * pad}px` });
+      Object.assign(hit.style, {
+        left: `${b.left - b.pad.left}px`, top: `${b.top - b.pad.top}px`,
+        width: `${b.right - b.left + b.pad.left + b.pad.right}px`, height: `${b.bottom - b.top + b.pad.top + b.pad.bottom}px`
+      });
       b.page.append(hit);
+    }
+    for (const hit of pages.querySelectorAll('.hit')) {
+      const r = hit.getBoundingClientRect();
+      const top = r.top + window.scrollY;
+      const old = layout.get(hit.dataset.block);
+      layout.set(hit.dataset.block, old ? { top: Math.min(old.top, top), bottom: Math.max(old.bottom, top + r.height) } : { top, bottom: top + r.height });
     }
     flashId = null;
     const target = scrollId && pages.querySelector(`.hit[data-block="${scrollId}"]`);
@@ -139,6 +223,40 @@
   }
 
   const hitsOf = (id) => [...pages.querySelectorAll(`.hit[data-block="${id}"]`)];
+  const light = (id, on) => { for (const hit of hitsOf(id)) hit.classList.toggle('pressed', on); };
+
+  // Płynna zmiana kartki: zapamiętaj, gdzie co było, narysuj ją od nowa i przesuń klocki z dawnych miejsc.
+  function keyed() {
+    const count = new Map();
+    const found = new Map();
+    for (const node of pages.querySelectorAll('[data-block]')) {
+      const hit = node.matches('.hit');
+      if (!hit && node.parentElement.closest('[data-block]')) continue;
+      const base = (hit ? 'hit|' : '') + node.dataset.block;
+      const n = count.get(base) || 0;
+      count.set(base, n + 1);
+      found.set(`${base}|${n}`, node);
+    }
+    return found;
+  }
+
+  const CALM = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function relayout() {
+    const before = new Map([...keyed()].map(([key, node]) => [key, node.getBoundingClientRect()]));
+    render();
+    const first = pages.firstElementChild;
+    if (CALM.matches || !first) return;
+    const scale = first.getBoundingClientRect().width / first.offsetWidth;
+    for (const [key, node] of keyed()) {
+      const old = before.get(key);
+      if (!old) { node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 }); continue; }
+      const r = node.getBoundingClientRect();
+      const dx = (old.left - r.left) / scale;
+      const dy = (old.top - r.top) / scale;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+      node.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    }
+  }
 
   let suppressClick = false; // po przeniesieniu bloku myszką nie otwieramy jeszcze formularza
   pages.addEventListener('click', (e) => {
@@ -152,7 +270,8 @@
   });
 
   /* ---------- Przenoszenie bloku: przytrzymaj, przesuń, puść ----------
-     Zmienia się tylko kolejność bloków, rozmiar i miejsce na stronie nadal liczy program. */
+     Zmienia się tylko kolejność bloków, rozmiar i miejsce na stronie nadal liczy program.
+     Kartka przestawia się już w trakcie: pozostałe bloki rozjeżdżają się i robią miejsce. */
 
   // Bloki jednej kolumny w kolejności czytania. W szablonach z boczną kolumną umiejętności,
   // języki i kursy zostają w niej, więc przestawiają się tylko między sobą.
@@ -171,49 +290,57 @@
   let drag = null;
 
   function cancelPress() {
-    if (press) clearTimeout(press.timer);
+    if (!press) return;
+    clearTimeout(press.timer);
+    clearTimeout(press.glow);
+    light(press.id, false);
     press = null;
   }
 
   pages.addEventListener('pointerdown', (e) => {
-    if (drag) stop(); // nowe dotknięcie: poprzednie przeniesienie na pewno się skończyło
+    if (drag) place(); // nowe dotknięcie: poprzednie przeniesienie na pewno się skończyło
     suppressClick = false;
     cancelPress();
     const hit = e.target.closest('.hit');
     if (!hit || !e.isPrimary || e.button !== 0 || !PHONE.matches) return;
-    const list = column(hit.dataset.area);
-    if (list.length < 2 || !list.some((b) => b.id === hit.dataset.block)) return;
-    press = { id: hit.dataset.block, area: hit.dataset.area, pointer: e.pointerId, x: e.clientX, y: e.clientY, timer: setTimeout(lift, HOLD) };
+    const { block: id, area } = hit.dataset;
+    const list = column(area);
+    const movable = list.length > 1 && list.some((b) => b.id === id);
+    // Ramka pojawia się dopiero po chwili, żeby nie migała przy zwykłym przewijaniu.
+    press = { id, area, pointer: e.pointerId, x: e.clientX, y: e.clientY,
+      glow: setTimeout(() => light(id, true), 90), timer: movable && setTimeout(lift, HOLD) };
   });
 
   function lift() {
     const { id, area, pointer, x, y } = press;
-    press = null;
+    cancelPress();
     const block = current().blocks.find((b) => b.id === id);
     if (!block) return;
-    drag = { id, area, pointer, x, y, before: null };
+    drag = { id, area, pointer, x, y, start: current().blocks.map((b) => b.id) };
     if (navigator.vibrate) navigator.vibrate(12);
     for (const hit of hitsOf(id)) hit.classList.add('lifted');
     $('drag-chip').textContent = block.title.trim() || t().types[block.type].label;
     $('drag-chip').hidden = false;
-    $('drop-line').hidden = false;
     body.classList.add('dragging');
     follow();
     drag.frame = requestAnimationFrame(edgeScroll);
   }
 
-  // Napis z nazwą bloku idzie za palcem, a niebieska kreska pokazuje, gdzie blok wyląduje.
+  // Napis z nazwą bloku idzie za palcem, a sam blok od razu przeskakuje tam, gdzie wyląduje.
   function follow() {
     Object.assign($('drag-chip').style, { left: `${drag.x}px`, top: `${drag.y}px` });
-    const others = column(drag.area).filter((b) => b.id !== drag.id);
-    const edges = (b) => [b.hits[0].getBoundingClientRect(), b.hits.at(-1).getBoundingClientRect()];
-    const target = others.find((b) => {
-      const [first, last] = edges(b);
-      return drag.y < (first.top + last.bottom) / 2;
-    });
-    drag.before = target ? target.id : null;
-    const ref = target ? edges(target)[0] : edges(others.at(-1))[1];
-    Object.assign($('drop-line').style, { left: `${ref.left}px`, width: `${ref.width}px`, top: `${target ? ref.top - 4 : ref.bottom + 4}px` });
+    const y = drag.y + window.scrollY;
+    const others = column(drag.area).filter((b) => b.id !== drag.id && layout.has(b.id));
+    if (!others.length) return;
+    const target = others.find((b) => { const r = layout.get(b.id); return y < (r.top + r.bottom) / 2; });
+    const blocks = current().blocks;
+    const moving = blocks.find((b) => b.id === drag.id);
+    const rest = blocks.filter((b) => b !== moving);
+    const at = target ? rest.findIndex((b) => b.id === target.id) : rest.findIndex((b) => b.id === others.at(-1).id) + 1;
+    rest.splice(at, 0, moving);
+    if (rest.every((b, i) => b === blocks[i])) return;
+    blocks.splice(0, blocks.length, ...rest);
+    relayout();
   }
 
   // Przy górnej i dolnej krawędzi ekranu kartka sama się przewija.
@@ -233,25 +360,23 @@
     cancelAnimationFrame(drag.frame);
     for (const hit of pages.querySelectorAll('.hit.lifted')) hit.classList.remove('lifted');
     $('drag-chip').hidden = true;
-    $('drop-line').hidden = true;
     body.classList.remove('dragging');
+    const start = drag.start;
     drag = null;
+    return start;
   }
 
+  // Puszczony blok zostaje tam, gdzie już stoi na kartce; zapisujemy nową kolejność.
   function place() {
-    const { id, area, before } = drag;
-    const last = column(area).filter((b) => b.id !== id).at(-1).id;
-    stop();
+    const id = drag.id;
+    const start = stop();
     suppressClick = true;
-    const blocks = current().blocks;
-    const order = blocks.map((b) => b.id).join();
-    const moving = blocks.find((b) => b.id === id);
-    blocks.splice(blocks.indexOf(moving), 1);
-    const at = before ? blocks.findIndex((b) => b.id === before) : blocks.findIndex((b) => b.id === last) + 1;
-    blocks.splice(at, 0, moving);
-    if (blocks.map((b) => b.id).join() === order) return;
+    if (start.join() === current().blocks.map((b) => b.id).join()) return;
     flashId = id;
-    structural();
+    current().updated = Date.now();
+    save();
+    buildEditor();
+    relayout();
   }
 
   window.addEventListener('pointermove', (e) => {
@@ -268,7 +393,16 @@
     cancelPress();
   });
   window.addEventListener('pointercancel', (e) => {
-    if (drag && e.pointerId === drag.pointer) stop();
+    if (drag && e.pointerId === drag.pointer) {
+      // Przerwane przeniesienie (np. przyszło połączenie): bloki wracają na swoje miejsca.
+      const start = stop();
+      const blocks = current().blocks;
+      const before = start.map((id) => blocks.find((b) => b.id === id)).filter(Boolean);
+      if (before.length === blocks.length && before.some((b, i) => b !== blocks[i])) {
+        blocks.splice(0, blocks.length, ...before);
+        relayout();
+      }
+    }
     cancelPress();
   });
   // Gdy blok jest w ręku, palec nie przewija strony (przewija ją edgeScroll).
