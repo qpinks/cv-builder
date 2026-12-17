@@ -1115,8 +1115,11 @@
   function startTilt() {
     if (CALM.matches || !('DeviceOrientationEvent' in window)) return;
     // flat: jak bardzo kartka jest już płaska (0 = przechylona, 1 = płaska); gate: jak bardzo powiększenie dogania palce
-    tilt = { ref: null, db: 0, dg: 0, x: 0, y: 0, gx: 50, gy: 50, then: performance.now(), frame: 0, flat: 1, gate: 1, glare: false, plain: true,
-      pages: [...vPages.children], glares: [...vPages.querySelectorAll(':scope > .page > .glare')] };
+    // pg: stan każdej kartki osobno (kąty x, y i położenie blasku gx), active: która kartka jest teraz „główna”
+    const list = [...vPages.children];
+    tilt = { ref: null, db: 0, dg: 0, then: performance.now(), frame: 0, flat: 1, gate: 1, active: 0,
+      pages: list, glares: list.map((page) => page.querySelector(':scope > .glare')),
+      pg: list.map(() => ({ x: 0, y: 0, gx: 50, glare: false, plain: true })) };
     window.addEventListener('deviceorientation', onTilt);
     tilt.frame = requestAnimationFrame(tiltStep);
   }
@@ -1164,24 +1167,44 @@
       t.flat = Math.min(1, t.flat + dt / FLAT_MS);
       t.gate = clamp((t.flat - 0.3) / 0.7, 0, 1); // powiększenie rusza, gdy kartka jest już w 30% płaska, i dochodzi do pełnego razem z nią
     }
-    const cur = [t.x, t.y, t.gx, t.gy];
-    const target = free ? [-t.db * TILT, -t.dg * TILT, 50 - t.dg * 45, 50 + t.db * 45] : [0, 0, 50, 50];
-    const k = 1 - Math.exp(-dt / (free ? 90 : 40));
-    const plain = !free && t.flat >= 1; // kartka całkiem płaska i blask zgaszony: przestajemy pisać style
-    const next = plain ? [0, 0, 50, 50] : cur.map((v, i) => v + (target[i] - v) * k);
-    const same = next.every((v, i) => Math.abs(v - cur[i]) < 0.004) && t.glare === free && t.plain === plain;
-    [t.x, t.y, t.gx, t.gy] = next;
-    t.glare = free;
-    t.plain = plain;
-    if (same) return;
-    // Kartka zawsze ma przekształcenie 3D (płaskie to kąt 0), a blask tylko zmienia przezroczystość i położenie.
-    // Dzięki temu nic się nie włącza ani nie wyłącza i telefon nie musi przemalowywać całej kartki.
-    const shift = -1270.4 * (0.8 - 0.006 * t.gx); // położenie blasku: dawne background-position kartki 260% szerokości
-    for (const page of t.pages) page.style.transform = `perspective(1800px) rotateX(${t.x.toFixed(3)}deg) rotateY(${t.y.toFixed(3)}deg)`;
-    for (const glare of t.glares) {
-      glare.classList.toggle('on', free);
-      glare.style.transform = `translate3d(${shift.toFixed(1)}px, 0, 0)`;
-    }
+    // Przechyla się i błyszczy tylko „główna” kartka (ta, której widać najwięcej); pozostałe czekają płasko.
+    t.active = vActivePage(t);
+    const live = [-t.db * TILT, -t.dg * TILT, 50 - t.dg * 45];
+    t.pg.forEach((p, i) => {
+      const on = free && i === t.active;
+      const cur = [p.x, p.y, p.gx];
+      const target = on ? live : [0, 0, 50];
+      const k = 1 - Math.exp(-dt / (on ? 90 : 40));
+      let next = cur.map((v, j) => v + (target[j] - v) * k);
+      // całkiem płaska i bez blasku: przestajemy pisać style
+      const plain = !on && ((!free && t.flat >= 1) || (Math.abs(next[0]) < 0.02 && Math.abs(next[1]) < 0.02));
+      if (plain) next = [0, 0, 50];
+      const same = next.every((v, j) => Math.abs(v - cur[j]) < 0.004) && p.glare === on && p.plain === plain;
+      [p.x, p.y, p.gx] = next;
+      p.glare = on;
+      p.plain = plain;
+      if (same) return;
+      // Kartka zawsze ma przekształcenie 3D (płaskie to kąt 0), a blask tylko zmienia przezroczystość i położenie.
+      // Dzięki temu nic się nie włącza ani nie wyłącza i telefon nie musi przemalowywać całej kartki.
+      t.pages[i].style.transform = `perspective(1800px) rotateX(${p.x.toFixed(3)}deg) rotateY(${p.y.toFixed(3)}deg)`;
+      const glare = t.glares[i];
+      glare.classList.toggle('on', on);
+      glare.style.transform = `translate3d(${(-1270.4 * (0.8 - 0.006 * p.gx)).toFixed(1)}px, 0, 0)`; // blask: dawne background-position kartki 260% szerokości
+    });
+  }
+
+  // Która kartka jest teraz „główna”: ta, której na ekranie widać najwięcej. Dotychczasowa zostaje, dopóki inna nie wygra wyraźnie.
+  function vActivePage(t) {
+    const n = t.pages.length;
+    if (n < 2) return 0;
+    const s = vBase * vZoom;
+    const h = vScroll.clientHeight;
+    const area = t.pages.map((_, i) => {
+      const top = vTop - vScroll.scrollTop + i * 1142 * s;
+      return Math.max(0, Math.min(top + 1122 * s, h) - Math.max(top, 0));
+    });
+    const best = area.indexOf(Math.max(...area));
+    return area[t.active] >= area[best] * 0.85 ? t.active : best;
   }
 
   /* ---------- Łączenie z app.js ---------- */
