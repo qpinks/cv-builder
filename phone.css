@@ -135,24 +135,23 @@
   .block.sorting .item.lifted { transition: none; position: relative; z-index: 5; isolation: isolate; border-top-color: transparent; }
   .block.sorting .item.lifted::before { content: ""; position: absolute; z-index: -1; inset: -12px -14px; border-radius: 20px; background: #fff; box-shadow: 0 16px 34px rgba(0,0,0,.18), 0 2px 8px rgba(0,0,0,.08); }
 
-  /* Podgląd: CV na całym ekranie, na przyciemnionym tle */
-  #viewer:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 10; background: rgba(12,16,24,calc(.94 * var(--dim, 1))); touch-action: none; overscroll-behavior: contain; }
-  #viewer.settling { transition: background-color .22s ease; } /* tło wraca po niedociągniętym pociągnięciu w dół */
+  /* Podgląd: CV na całym ekranie, na przyciemnionym tle. Tło jest jednolite, a przyciemnianie i rozjaśnianie robi phone.js. */
+  #viewer:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 10; background: rgba(12,16,24,.94); touch-action: none; overscroll-behavior: contain; }
   #viewer-scroll { position: absolute; inset: 0; overflow: auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: none; }
   #viewer-scroll::-webkit-scrollbar { display: none; }
   #viewer-sizer { position: relative; }
   #viewer-pages { position: absolute; width: 794px; transform-origin: 0 0; }
-  #viewer .page { box-shadow: 0 10px 34px rgba(0,0,0,.5); transition: box-shadow .2s ease; }
-  #viewer .page.tilt { box-shadow: 0 26px 52px rgba(0,0,0,.55); transition: box-shadow .45s ease; }
-  #viewer-close { position: fixed; z-index: 1; top: calc(10px + env(safe-area-inset-top)); right: 14px; border: 0; background: rgba(255,255,255,.16); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-  /* Ten sam miękki blask co na komputerze (draft.css), tu sterowany żyroskopem: --gx przesuwa go w poziomie */
-  #viewer .page::before, #viewer .page::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s .2s; /* niewidoczne warstwy nie są w ogóle malowane */
-    background-size: 260% 100%; background-position: calc(80% - var(--gx, 50%) * .6) 0; background-repeat: no-repeat; }
-  #viewer .page::before { mix-blend-mode: soft-light;
-    background-image: linear-gradient(112deg, rgba(0,0,0,.6) 20%, rgba(0,0,0,.5) 29%, rgba(0,0,0,.34) 37%, rgba(60,44,30,.16) 44%, rgba(255,255,255,.22) 50%, rgba(30,38,70,.16) 56%, rgba(0,0,0,.34) 63%, rgba(0,0,0,.5) 71%, rgba(0,0,0,.6) 80%); }
-  #viewer .page::after { mix-blend-mode: multiply;
-    background-image: linear-gradient(112deg, #dfdfe5 20%, #e4e4ea 29%, #edecf1 37%, #f9f7f6 44%, #fff 50%, #f7f8fb 56%, #ecedf2 63%, #e4e4ea 71%, #dfdfe5 80%); }
-  #viewer .page.tilt::before, #viewer .page.tilt::after { opacity: 1; visibility: visible; transition: opacity .5s ease; }
+  /* Warstwy Podglądu są stałe: kartka od początku ma przekształcenie 3D (płaska to kąt 0), cień się nie zmienia,
+     a blask tylko zmienia przezroczystość i położenie. Włączanie i wyłączanie warstw albo cienia zmusza telefon
+     do ponownego malowania całej A4 i kartka „sypie się” na kafelki. */
+  #viewer .page { box-shadow: 0 16px 44px rgba(0,0,0,.5); transform: perspective(1800px) rotateX(0deg) rotateY(0deg); }
+  #viewer-close { position: fixed; z-index: 1; top: calc(10px + env(safe-area-inset-top)); right: 14px; border: 0; background: rgba(255,255,255,.2); color: #fff; }
+  /* Ten sam miękki blask co na komputerze (draft.css): jasny środek (błyska na ciemnych polach) i szare brzegi, sterowany żyroskopem.
+     Zwykłe półprzezroczyste kolory zamiast trybów mieszania (multiply, soft-light), bo te są dla telefonu ciężkie.
+     Warstwa ma 260% szerokości kartki, phone.js przesuwa ją w poziomie. */
+  #viewer .glare { position: absolute; z-index: 2; top: 0; left: 0; width: 260%; height: 100%; pointer-events: none; opacity: 0; transform: translate3d(-635px, 0, 0); transition: opacity .2s ease; will-change: transform, opacity;
+    background: linear-gradient(112deg, rgba(10,10,40,.125) 20%, rgba(10,10,40,.105) 29%, rgba(10,10,40,.07) 37%, rgba(10,10,40,.02) 44%, rgba(255,255,255,.2) 50%, rgba(10,10,40,.025) 56%, rgba(10,10,40,.075) 63%, rgba(10,10,40,.105) 71%, rgba(10,10,40,.125) 80%); }
+  #viewer .glare.on { opacity: 1; transition: opacity .5s ease; }
   .add-link, .block > button { padding: 9px 16px; }
   #save-dialog { margin: 24px auto auto; } /* wyżej, żeby klawiatura go nie zasłoniła */
 }

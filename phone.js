@@ -756,7 +756,8 @@
   const vSizer = $('viewer-sizer');
   const vPages = $('viewer-pages');
   const VX = 12; // marginesy po bokach kartki
-  const VTOP = 64; // miejsce nad kartką na przycisk zamknięcia
+  const VTOP = 64; // najmniejsze miejsce nad kartką na przycisk zamknięcia
+  const BACK = 'rgba(12,16,24,.94)'; // przyciemnione tło Podglądu (to samo co w CSS)
   const VBOTTOM = 28;
   const VMAX = 4; // największe powiększenie
   let viewerOpen = false;
@@ -766,6 +767,8 @@
   let vMotion = 0; // klatka animacji: rozpęd albo płynne przybliżenie
   let vLastTap = null;
   let vToken = 0;
+  let vTop = VTOP; // miejsce nad kartką: tyle, ile kartka ma nad sobą na ekranie CV, żeby Podgląd otwierał się dokładnie nad nią
+  let vHome = 0; // przewinięcie Podglądu tuż po otwarciu: wtedy kartka leży dokładnie nad kartką z ekranu CV
   let vZoomAnim = false; // trwa płynne przybliżenie po podwójnym dotknięciu
   const FLAT_MS = 220; // tyle trwa wygaszanie przechyłu i blasku, zanim kartka zacznie się powiększać
   const CATCH_MS = 160; // potem powiększenie dogania palce
@@ -781,31 +784,33 @@
     const s = vBase * vZoom;
     vPages.style.transform = `scale(${s})`;
     vSizer.style.width = `${794 * s + 2 * VX}px`;
-    vSizer.style.height = `${(vPages.children.length * 1142 - 20) * s + VTOP + VBOTTOM}px`;
+    vSizer.style.height = `${(vPages.children.length * 1142 - 20) * s + vTop + VBOTTOM}px`;
   }
 
   // Punkt kartki (w pikselach strony A4), który jest teraz pod współrzędnymi ekranu x, y.
-  const vPoint = (x, y) => ({ px: (vScroll.scrollLeft + x - VX) / (vBase * vZoom), py: (vScroll.scrollTop + y - VTOP) / (vBase * vZoom) });
+  const vPoint = (x, y) => ({ px: (vScroll.scrollLeft + x - VX) / (vBase * vZoom), py: (vScroll.scrollTop + y - vTop) / (vBase * vZoom) });
 
   // Ustawia powiększenie tak, żeby punkt p kartki został pod współrzędnymi x, y.
   function vSet(zoom, p, x, y) {
     vZoom = clamp(zoom, 1, VMAX);
     vLayout();
     vScroll.scrollLeft = p.px * vBase * vZoom + VX - x;
-    vScroll.scrollTop = p.py * vBase * vZoom + VTOP - y;
+    vScroll.scrollTop = p.py * vBase * vZoom + vTop - y;
   }
 
   function openViewer(pinch) {
     if (viewerOpen || !PHONE.matches) return;
     enter({ kind: 'viewer' });
     const top = pages.getBoundingClientRect().top;
+    vTop = clamp(top, VTOP, 150); // kartka leży tam, gdzie leżała na ekranie CV
     vPages.replaceChildren(...[...pages.querySelectorAll(':scope > .page')].map((page) => {
       const copy = cloneWithCanvases(page);
       for (const hit of copy.querySelectorAll('.hit')) hit.remove();
       copy.style.transform = '';
+      copy.append(el('div', { className: 'glare' })); // blask: osobna warstwa, która tylko zmienia przezroczystość i położenie
       return copy;
     }));
-    Object.assign(vPages.style, { left: `${VX}px`, top: `${VTOP}px` });
+    Object.assign(vPages.style, { left: `${VX}px`, top: `${vTop}px` });
     vReset();
     vToken += 1;
     viewer.hidden = false;
@@ -813,14 +818,23 @@
     vZoom = 1;
     vLayout();
     vScroll.scrollLeft = 0;
-    vScroll.scrollTop = Math.max(0, VTOP - top); // kartka zaczyna tam, gdzie była na ekranie
-    if (!CALM.matches) viewer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+    vScroll.scrollTop = Math.max(0, vTop - top);
+    vHome = vScroll.scrollTop;
+    // Kartka stoi dokładnie nad swoją kopią z ekranu CV, więc rozjaśnia się tylko tło (bez podwojonego tekstu).
+    if (!CALM.matches) {
+      viewer.animate([{ backgroundColor: 'rgba(12,16,24,0)' }, { backgroundColor: BACK }], { duration: 220, easing: 'ease-out' });
+      $('viewer-close').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
+    }
     startTilt();
     if (pinch) vPinch(pinch);
   }
 
   function closeViewer() {
     if (!viewerOpen) return;
+    const flat = vZoom < 1.03;
+    const shift = vScroll.scrollTop - vHome; // o tyle kartka jest przesunięta względem swojego miejsca na ekranie CV
+    const pulled = vScroll.style.transform || 'translateY(0px)';
+    const from = viewer.style.backgroundColor || BACK;
     viewerOpen = false;
     vGesture = null;
     stopMotion();
@@ -828,14 +842,23 @@
     const token = ++vToken;
     const done = () => { if (token === vToken) { viewer.hidden = true; vPages.replaceChildren(); vReset(); } };
     if (CALM.matches) { done(); return; }
-    viewer.animate([{ opacity: viewer.style.opacity || 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in' }).finished.then(done, done);
+    if (flat) {
+      // Kartka wraca nad swoje miejsce na ekranie CV i znika tylko tło: tekst się nie podwaja, nic się nie przemalowuje.
+      const ms = { duration: 200, fill: 'forwards' };
+      Promise.all([
+        vScroll.animate([{ transform: pulled }, { transform: `translateY(${shift}px)` }], { ...ms, easing: 'cubic-bezier(.2,.8,.3,1)' }),
+        viewer.animate([{ backgroundColor: from }, { backgroundColor: 'rgba(12,16,24,0)' }], { ...ms, easing: 'ease-out' }),
+        $('viewer-close').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' }),
+      ].map((a) => a.finished)).then(done, done);
+      return;
+    }
+    viewer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in' }).finished.then(done, done);
   }
 
   // Po pociągnięciu i zsunięciu palców Podgląd jest przyciemniony i przesunięty; przy kolejnym otwarciu ma być czysty.
   function vReset() {
-    viewer.style.opacity = '';
-    viewer.style.removeProperty('--dim');
-    viewer.classList.remove('settling');
+    for (const a of viewer.getAnimations({ subtree: true })) a.cancel();
+    viewer.style.backgroundColor = '';
     vScroll.style.transform = '';
   }
 
@@ -860,30 +883,35 @@
     vSet(1 + (g.raw - 1) * gate, g.p, g.m.x, g.m.y);
   }
 
-  // Zsuwanie palców poniżej początkowego rozmiaru przyciemnia Podgląd: widać, że puszczenie albo dalszy ruch go zamknie.
-  function vDim(raw) {
-    viewer.style.opacity = raw < 1 ? String(clamp(0.45 + 0.55 * (raw - CLOSE_AT) / (1 - CLOSE_AT), 0.45, 1)) : '';
+  // Tło Podglądu: k = 1 pełne przyciemnienie, mniej = jaśniejsze (sama kartka zostaje, więc nic się nie przemalowuje).
+  function vBackdrop(k) {
+    viewer.style.backgroundColor = k >= 1 ? '' : `rgba(12,16,24,${(0.94 * k).toFixed(3)})`;
   }
 
+  // Zsuwanie palców poniżej początkowego rozmiaru rozjaśnia tło: widać, że puszczenie albo dalszy ruch zamknie Podgląd.
+  function vDim(raw) {
+    vBackdrop(raw < 1 ? clamp(0.3 + 0.7 * (raw - CLOSE_AT) / (1 - CLOSE_AT), 0.3, 1) : 1);
+  }
+
+  // Tło wraca do pełnego przyciemnienia płynnie.
   function vUndim() {
-    const from = viewer.style.opacity;
+    const from = viewer.style.backgroundColor;
     if (!from) return;
-    viewer.style.opacity = '';
-    if (!CALM.matches) viewer.animate([{ opacity: from }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+    vBackdrop(1);
+    if (!CALM.matches) viewer.animate([{ backgroundColor: from }, { backgroundColor: BACK }], { duration: 160, easing: 'ease-out' });
   }
 
   // Kartka idzie za palcem w dół, tło jaśnieje.
   function vPull(px) {
     vScroll.style.transform = px ? `translateY(${px.toFixed(1)}px)` : '';
-    viewer.style.setProperty('--dim', String(1 - clamp(px / 420, 0, 0.75)));
+    vBackdrop(1 - clamp(px / 420, 0, 0.75));
   }
 
   function vPullBack(px) {
+    vUndim();
     vPull(0);
     if (CALM.matches) return;
     vScroll.animate([{ transform: `translateY(${px}px)` }, { transform: 'translateY(0)' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.3,1)' });
-    viewer.classList.add('settling');
-    setTimeout(() => viewer.classList.remove('settling'), 240);
   }
 
   function vStart(e) {
@@ -1044,7 +1072,8 @@
   function startTilt() {
     if (CALM.matches || !('DeviceOrientationEvent' in window)) return;
     // flat: jak bardzo kartka jest już płaska (0 = przechylona, 1 = płaska); gate: jak bardzo powiększenie dogania palce
-    tilt = { ref: null, db: 0, dg: 0, x: 0, y: 0, gx: 50, gy: 50, then: performance.now(), frame: 0, flat: 1, gate: 1, glare: false, plain: true };
+    tilt = { ref: null, db: 0, dg: 0, x: 0, y: 0, gx: 50, gy: 50, then: performance.now(), frame: 0, flat: 1, gate: 1, glare: false, plain: true,
+      pages: [...vPages.children], glares: [...vPages.querySelectorAll(':scope > .page > .glare')] };
     window.addEventListener('deviceorientation', onTilt);
     tilt.frame = requestAnimationFrame(tiltStep);
   }
@@ -1053,9 +1082,10 @@
     window.removeEventListener('deviceorientation', onTilt);
     if (tilt) cancelAnimationFrame(tilt.frame);
     tilt = null;
-    for (const page of vPages.children) {
-      page.classList.remove('tilt');
-      page.style.transform = '';
+    for (const page of vPages.children) page.style.transform = ''; // wraca przekształcenie z CSS (płaska kartka)
+    for (const glare of vPages.querySelectorAll('.glare')) {
+      glare.classList.remove('on');
+      glare.style.transform = '';
     }
   }
 
@@ -1081,9 +1111,8 @@
     if (!t.ref) { t.then = now; return; } // brak czujnika (np. komputer): nic nie robimy
     const dt = clamp(now - t.then, 0, 100);
     t.then = now;
-    // Przechył i blask są tylko wtedy, gdy kartka stoi spokojnie w powiększeniu 1. Przechylona kartka, którą się
-    // powiększa, rozsypuje się na kafelki. Dlatego na początku powiększania najpierw gasną blask i przechył,
-    // a dopiero potem powiększenie dogania palce.
+    // Przechył i blask są tylko wtedy, gdy kartka stoi spokojnie w powiększeniu 1. Na początku powiększania
+    // najpierw gasną blask i przechył, a dopiero potem powiększenie dogania palce.
     const free = vZoom < 1.02 && vGesture?.mode !== 'pinch' && !vZoomAnim;
     if (free) {
       t.flat = 0;
@@ -1096,18 +1125,20 @@
     const cur = [t.x, t.y, t.gx, t.gy];
     const target = free ? [-t.db * TILT, -t.dg * TILT, 50 - t.dg * 45, 50 + t.db * 45] : [0, 0, 50, 50];
     const k = 1 - Math.exp(-dt / (free ? 90 : 55));
-    const plain = !free && t.flat >= 1; // kartka znowu całkiem płaska: warstwa 3D nie jest już potrzebna
+    const plain = !free && t.flat >= 1; // kartka całkiem płaska i blask zgaszony: przestajemy pisać style
     const next = plain ? [0, 0, 50, 50] : cur.map((v, i) => v + (target[i] - v) * k);
     const same = next.every((v, i) => Math.abs(v - cur[i]) < 0.004) && t.glare === free && t.plain === plain;
     [t.x, t.y, t.gx, t.gy] = next;
     t.glare = free;
     t.plain = plain;
     if (same) return;
-    for (const page of vPages.children) {
-      page.classList.toggle('tilt', free);
-      page.style.transform = plain ? '' : `perspective(1800px) rotateX(${t.x.toFixed(3)}deg) rotateY(${t.y.toFixed(3)}deg)`;
-      page.style.setProperty('--gx', `${t.gx.toFixed(1)}%`);
-      page.style.setProperty('--gy', `${t.gy.toFixed(1)}%`);
+    // Kartka zawsze ma przekształcenie 3D (płaskie to kąt 0), a blask tylko zmienia przezroczystość i położenie.
+    // Dzięki temu nic się nie włącza ani nie wyłącza i telefon nie musi przemalowywać całej kartki.
+    const shift = -1270.4 * (0.8 - 0.006 * t.gx); // położenie blasku: dawne background-position kartki 260% szerokości
+    for (const page of t.pages) page.style.transform = `perspective(1800px) rotateX(${t.x.toFixed(3)}deg) rotateY(${t.y.toFixed(3)}deg)`;
+    for (const glare of t.glares) {
+      glare.classList.toggle('on', free);
+      glare.style.transform = `translate3d(${shift.toFixed(1)}px, 0, 0)`;
     }
   }
 
