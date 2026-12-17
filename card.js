@@ -76,7 +76,7 @@
   }
 
   preview.addEventListener('pointermove', (e) => {
-    if (e.pointerType !== 'mouse' || calm.matches) return;
+    if (e.pointerType !== 'mouse' || calm.matches || PHONE.matches) return; // na telefonie kartka służy do edycji (phone.js)
     const page = pageAt(e);
     restAll(page);
     if (!page) return;
@@ -111,33 +111,20 @@
   zoom.append(close, frame);
   document.body.append(zoom);
 
-  // Te same warunki co telefon w draft.css.
-  const phone = window.matchMedia('(max-width: 800px), (max-height: 500px) and (pointer: coarse)');
-
   function size() {
-    const whole = Math.min(1.35, (zoom.clientWidth - 48) / 794);
-    const scale = phone.matches ? Math.max(1, whole) : whole; // na telefonie 1:1, przesuwa się palcem
+    const scale = Math.min(1.35, (zoom.clientWidth - 48) / 794);
     sheets.style.transform = `scale(${scale})`;
     frame.style.width = `${794 * scale}px`;
     frame.style.height = `${sheets.offsetHeight * scale}px`;
-    return scale;
   }
 
-  // spot: dotknięte miejsce kartki jako ułamek szerokości i wysokości.
-  function open(index, spot) {
+  function open(index) {
     const pages = [...document.querySelectorAll('#pages .page')];
     sheets.replaceChildren(...pages.map(copyPage));
     zoom.hidden = false;
-    const scale = size();
+    size();
     zoom.scrollTop = index ? sheets.children[index].getBoundingClientRect().top - sheets.getBoundingClientRect().top : 0;
-    zoom.scrollLeft = 0;
-    close.focus({ preventScroll: true });
-    // Na telefonie widać tylko fragment kartki, więc otwieramy ten, którego dotknięto.
-    if (phone.matches) {
-      const sheet = sheets.children[index];
-      zoom.scrollLeft = spot.x * 794 * scale - zoom.clientWidth / 2;
-      zoom.scrollTop = (sheet.offsetTop + spot.y * sheet.offsetHeight) * scale - zoom.clientHeight / 2;
-    }
+    close.focus();
   }
 
   function hide() {
@@ -146,12 +133,12 @@
   }
 
   preview.addEventListener('click', (e) => {
+    if (PHONE.matches) return; // na telefonie dotknięcie otwiera formularz bloku (phone.js)
     const page = pageAt(e);
     if (!page) return;
-    const box = restingBox(page);
     restAll();
     rest(page);
-    open([...page.parentNode.children].indexOf(page), { x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height });
+    open([...page.parentNode.children].indexOf(page));
   });
   zoom.addEventListener('click', (e) => { if (!e.target.closest('.page')) hide(); });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !zoom.hidden) hide(); });
@@ -164,6 +151,7 @@
     { duration: 420, easing: 'ease-out' });
 
   document.addEventListener('version-saved', (e) => {
+    if (PHONE.matches) { bump(document.getElementById('phone-more')); return; } // na telefonie wersje są w menu ⋯
     const folder = document.querySelector('#versions summary');
     if (calm.matches) { bump(folder); return; }
     // Miniatura z dwóch połówek: górna składa się na dolną, potem całość leci do teczki.

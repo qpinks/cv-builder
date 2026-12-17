@@ -90,10 +90,9 @@
 #warning { border-radius: 18px; }
 .block-head button, .link-row button { flex: none; width: 36px; height: 36px; padding: 0; }
 
-#tabs, #pdf-preview { display: none; } /* tylko na telefonie */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* obrócony telefon nie powiększa sam tekstu na kartce */
 
-/* Komputer: CV i pola obok siebie. Te same warunki co WIDE w app.js. */
+/* Komputer: CV i pola obok siebie. Wszystko, co nie jest telefonem (PHONE w app.js). */
 @media screen and (min-width: 801px) and (min-height: 501px), screen and (min-width: 801px) and (pointer: fine) {
   #preview { order: -1; flex: none; width: 60%; padding-left: max(24px, calc(10vw - 80px)); display: flex; flex-direction: column; overflow: hidden; } /* padding przysuwa CV do środka */
   #stage { position: relative; flex: 1; min-height: 0; }
@@ -129,65 +128,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* obrócony te
 .zoom-pages .page { cursor: default; }
 .zoom-close { position: fixed; z-index: 1; top: 14px; right: 20px; width: 38px; height: 38px; border-radius: 50%; font-size: 16px; } /* z-index: nad kartką */
 
-/* ---------- Telefon (też obrócony poziomo): dwa widoki i przyciski na dole ---------- */
-@media screen and (max-width: 800px), screen and (max-height: 500px) and (pointer: coarse) {
-  html, body { height: auto; }
-  body { display: block; padding-bottom: 88px; } /* miejsce na dolne przyciski */
-  button { touch-action: manipulation; } /* szybkie stuknięcia nie przybliżają strony */
-
-  body[data-view="preview"] #editor { display: none; }
-  /* Podgląd chowamy „po cichu”: z display:none nie dałoby się mierzyć stron CV podczas pisania. */
-  body[data-view="edit"] #preview { position: absolute; top: 0; left: 0; width: 100%; height: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; visibility: hidden; }
-
-  #tabs { position: fixed; z-index: 8; left: 50%; bottom: 10px; transform: translateX(-50%); width: min(420px, 100% - 24px); display: flex; gap: 6px; padding: 6px; background: rgba(255,255,255,.92); border: 1px solid #dde2e9; border-radius: 999px; box-shadow: 0 8px 28px rgba(0,0,0,.18); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-  #tabs button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 46px; border: 0; border-radius: 999px; background: none; color: #3d4656; font-size: 15px; font-weight: 600; }
-  #tabs button.on { background: #14365c; color: #fff; }
-
-  /* Podgląd: CV, panel i PDF */
-  #preview { padding: 12px; }
-  #preview .page { -webkit-tap-highlight-color: transparent; }
-  #tools .row button { padding: 9px 13px; }
-  #palette summary, #versions summary { width: 42px; height: 42px; }
-  #colors { grid-template-columns: repeat(4, 36px); }
-  #tools .swatch { width: 36px; height: 36px; }
-  #save-open { padding: 11px 20px; }
-  #version-list { width: min(320px, 100vw - 56px); }
-  .version .pick { padding-top: 10px; padding-bottom: 10px; }
-  .version .trash { padding: 11px; }
-  #pdf-preview { display: block; max-width: 640px; margin: 12px auto 0; border-radius: 999px; }
-
-  /* Edytuj: przy górze zostaje tylko tytuł z językiem, przyciski szablonu odjeżdżają razem z polami */
-  #editor { width: auto; padding: 0 14px; border: 0; overflow: visible; }
-  #editor .head { display: contents; }
-  .head::before { content: none; }
-  .head > div:first-child { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; justify-content: space-between; margin: 0 -14px; padding: 10px 14px; }
-  .head > div:first-child::before { content: ""; position: absolute; z-index: -1; inset: 0 0 -16px; pointer-events: none;
-    background: linear-gradient(rgba(238,241,245,.85) 55%, rgba(238,241,245,0));
-    backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px);
-    mask-image: linear-gradient(#000 65%, transparent); -webkit-mask-image: linear-gradient(#000 65%, transparent); }
-  #lang { margin: 0; }
-  #lang button { padding: 8px 14px; }
-  .head-actions { justify-content: stretch; margin-top: 4px; }
-  #reset, #blank { flex: 1; padding: 10px 12px; }
-
-  /* Pola i przyciski pod palce. Poniżej 16 px iPhone sam przybliża stronę po dotknięciu pola. */
-  #editor label { font-size: 13px; }
-  #editor input:not([type=checkbox]), #editor textarea, #version-add input, #version-add textarea { font-size: 16px; }
-  #editor input:not([type=checkbox]) { min-height: 42px; }
-  #editor textarea { min-height: 112px; }
-  .block-head button, .link-row button, .item-side button { width: 40px; height: 40px; }
-  .add-link, .block > button { padding: 9px 16px; }
-  #add-block { scroll-margin-bottom: 96px; }
-  #add-block button { padding: 10px 8px; }
-  #rodo-box label { font-size: 14px; }
-  #rodo-box input { width: 22px; height: 22px; }
-  #rodo-pos button { padding: 9px 14px; }
-  #save-dialog { margin: 24px auto auto; } /* wyżej, żeby klawiatura go nie zasłoniła */
-
-  /* CV na cały ekran (card.js pokazuje je w skali 1:1, przesuwa się palcem) */
-  #zoom { padding: 12px; overscroll-behavior: contain; }
-  .zoom-close, .zoom-close:hover { top: 10px; right: 10px; width: 44px; height: 44px; background: #1d2430; border-color: rgba(255,255,255,.55); color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
-}
+/* Telefon ma własny układ: phone.css */
 
 @media print {
   #zoom, #tools, .fly { display: none; }

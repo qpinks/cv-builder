@@ -1,0 +1,112 @@
+/* Telefon: kartka CV z blokami do dotykania (phone.js). Na komputerze i w druku tych elementów nie ma. */
+#phone-top, #screen-top, #phone-bar, #sheet, #toast, #hint, #drag-chip, #drop-line, #intro, #editor > #intro-next { display: none; }
+@media print { .hit { display: none; } }
+
+/* Te same warunki co PHONE w app.js */
+@media screen and (max-width: 800px), screen and (max-height: 500px) and (pointer: coarse) {
+  html, body { height: auto; }
+  body { display: block; padding-bottom: 92px; } /* miejsce na dolne przyciski */
+  button { touch-action: manipulation; } /* szybkie stuknięcia nie przybliżają strony */
+  .round { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; }
+
+  /* Który ekran widać: kartkę CV (cv) albo formularz (personal, block) */
+  .head, #tools, #adder, #pdf, #rodo-box, #personal > h2 { display: none; }
+  #editor { width: auto; padding: 0 14px 28px; border: 0; overflow: visible; }
+  body[data-screen="cv"] #editor { padding-bottom: 0; }
+  body[data-screen="cv"] #editor > :not(#warning) { display: none; }
+  body[data-screen="personal"] #blocks, body[data-screen="block"] #personal { display: none; }
+  #blocks > .block:not(.open) { display: none; }
+  #intro:not([hidden]), #editor > #intro-next:not([hidden]) { display: block; }
+  /* Kartkę chowamy „po cichu”: z display:none nie dałoby się mierzyć stron CV podczas pisania. */
+  body:not([data-screen="cv"]) #preview { position: absolute; top: 0; left: 0; width: 100%; height: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; visibility: hidden; }
+  body:not([data-screen="cv"]) :is(#phone-top, #phone-bar, #hint) { display: none !important; }
+
+  /* Górny pasek: nad kartką nazwa i ⋯, nad formularzem tytuł i „Gotowe” */
+  #phone-top, body:not([data-screen="cv"]) #screen-top { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; }
+  #phone-top::before, #screen-top::before { content: ""; position: absolute; z-index: -1; inset: 0 0 -18px; pointer-events: none;
+    background: linear-gradient(rgba(238,241,245,.88) 55%, rgba(238,241,245,0));
+    backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px);
+    mask-image: linear-gradient(#000 65%, transparent); -webkit-mask-image: linear-gradient(#000 65%, transparent); }
+  .brand { font-size: 19px; font-weight: 700; }
+  #phone-more { border-color: #dde2e9; background: #fff; color: #1d2430; }
+  #screen-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 700; }
+  #screen-done { flex: none; padding: 10px 22px; border-radius: 999px; font-size: 15px; font-weight: 600; }
+
+  /* Kartka: bloki w lekkich ramkach */
+  #preview { padding: 8px 12px 12px; }
+  #pages { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #preview .page { cursor: default; }
+  .hit { position: absolute; z-index: 3; border: 3px dashed rgba(128,142,166,.55); border-radius: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color .15s, border-color .15s; }
+  .hit:active, .hit.lifted { border-style: solid; border-color: rgba(37,99,235,.8); background: rgba(37,99,235,.1); }
+  .hit.lifted { box-shadow: 0 0 0 6px rgba(37,99,235,.15); }
+  .hit.flash { animation: flash 1.4s ease; }
+  body.teach .hit { animation: teach 1.6s ease-in-out infinite; }
+  @keyframes flash { 0%, 55% { border-style: solid; border-color: rgba(37,99,235,.85); background: rgba(37,99,235,.16); } }
+  @keyframes teach { 50% { border-color: rgba(37,99,235,.75); background: rgba(37,99,235,.1); } }
+
+  /* Trzy przyciski na dole: Styl, Dodaj, PDF */
+  #phone-bar { position: fixed; z-index: 7; left: 50%; bottom: 10px; transform: translateX(-50%); width: min(420px, 100% - 24px); display: flex; gap: 6px; padding: 6px; background: rgba(255,255,255,.92); border: 1px solid #dde2e9; border-radius: 999px; box-shadow: 0 8px 28px rgba(0,0,0,.18); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #phone-bar button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 46px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: #1d2430; font-size: 15px; font-weight: 600; }
+  #phone-bar button:active { background: #eef1f5; }
+  #phone-bar #phone-pdf { background: #14365c; color: #fff; }
+
+  /* Arkusz wysuwany z dołu: styl i kolor, nowy blok, menu ⋯, ostrzeżenie przed PDF */
+  #sheet:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 9; background: rgba(12,16,24,.42); animation: dim .2s ease; }
+  #sheet.style { background: rgba(12,16,24,.12); } /* kartka nad arkuszem zostaje widoczna */
+  .sheet-panel { position: absolute; left: 0; right: 0; bottom: 0; max-height: 84vh; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px calc(20px + env(safe-area-inset-bottom)); background: #fff; border-radius: 24px 24px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,.18); animation: rise .26s cubic-bezier(.2,.8,.3,1); }
+  .grip { width: 40px; height: 4px; margin: 2px auto 12px; border-radius: 2px; background: #d5dbe4; }
+  .sheet-panel h2 { font-size: 17px; margin: 0 0 12px; }
+  .sheet-panel h3 { margin: 18px 0 8px; font-size: 13px; font-weight: 600; color: #596273; }
+  .sheet-panel .note { margin: -6px 0 12px; font-size: 14px; color: #596273; }
+  .sheet-panel button { padding: 12px 16px; border-radius: 999px; font-size: 15px; }
+  .sheet-panel .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sheet-panel .swatches { display: grid; grid-template-columns: repeat(6, 42px); justify-content: space-between; gap: 14px 0; padding: 2px 2px 6px; }
+  .sheet-panel .swatch { width: 42px; height: 42px; padding: 0; border-radius: 50%; }
+  .sheet-panel .list { display: grid; gap: 8px; }
+  .sheet-panel .list button, .sheet-panel .more { text-align: left; }
+  .sheet-panel .more { display: flex; justify-content: space-between; width: 100%; }
+  .sheet-panel .more::after { content: "›"; color: #7b8391; }
+  .sheet-panel .row { margin: 0; gap: 8px; }
+  .sheet-panel .row.two > * { flex: 1; }
+  .sheet-panel .row.end { margin-top: 18px; }
+  .sheet-panel .outline { width: 100%; margin-top: 8px; border-color: #14365c; color: #14365c; font-weight: 600; background: #fff; }
+  .sheet-panel .check { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 15px; color: #1d2430; }
+  .sheet-panel .check input { width: 22px; height: 22px; margin: 0; }
+  .sheet-panel .versions { max-height: 216px; overflow-y: auto; padding: 4px; border: 1px solid #dde2e9; border-radius: 20px; }
+  .sheet-panel .version .pick { padding: 10px 12px; font-size: 15px; }
+  .sheet-panel .version .trash { padding: 12px; }
+  .sheet-panel .trash::after { display: none; }
+  .sheet-panel .stub { display: block; border-radius: 20px; }
+  .stub b { display: block; font-size: 15px; }
+  .stub span { display: block; margin-top: 2px; font-size: 13px; color: #6b7483; }
+  @keyframes rise { from { transform: translateY(100%); } }
+  @keyframes dim { from { background: transparent; } }
+
+  /* Komunikat z „Cofnij” i podpowiedź po pierwszym formularzu */
+  #toast:not([hidden]) { position: fixed; z-index: 8; left: 50%; bottom: 84px; transform: translateX(-50%); width: min(400px, 100% - 32px); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 7px 7px 18px; background: #1d2430; color: #fff; border-radius: 999px; box-shadow: 0 10px 26px rgba(0,0,0,.3); font-size: 14px; animation: rise .2s ease; }
+  body:not([data-screen="cv"]) #toast { bottom: 16px; }
+  #toast button { flex: none; padding: 9px 16px; border: 0; border-radius: 999px; background: #fff; color: #14365c; font-weight: 700; }
+  #hint:not([hidden]) { position: fixed; z-index: 8; left: 12px; right: 12px; bottom: 82px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px 16px; background: #fff; border: 1px solid #dde2e9; border-radius: 20px; box-shadow: 0 10px 28px rgba(0,0,0,.2); font-size: 14px; animation: rise .3s ease; }
+  #hint button { padding: 8px 18px; border-radius: 999px; font-weight: 600; }
+
+  /* Przenoszony blok: nazwa nad palcem i kreska w miejscu, gdzie wyląduje */
+  #drag-chip:not([hidden]) { display: block; position: fixed; z-index: 9; transform: translate(-50%, -170%); max-width: 70vw; padding: 9px 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #14365c; color: #fff; border-radius: 999px; box-shadow: 0 10px 24px rgba(0,0,0,.3); font-size: 14px; font-weight: 600; pointer-events: none; }
+  #drag-chip::before { content: "↕  "; }
+  #drop-line:not([hidden]) { display: block; position: fixed; z-index: 8; height: 4px; margin-top: -2px; background: #2563eb; border-radius: 2px; box-shadow: 0 0 0 3px rgba(37,99,235,.2); pointer-events: none; }
+  body.dragging { -webkit-user-select: none; user-select: none; }
+
+  /* Formularze: duże pola i przyciski pod palce. Poniżej 16 px iPhone sam przybliża stronę po dotknięciu pola. */
+  #intro h2 { font-size: 18px; margin-bottom: 6px; }
+  #intro p { color: #596273; }
+  #intro .row { margin-top: 12px; }
+  #intro .row button { padding: 8px 16px; }
+  #intro-next { margin-top: 14px; border-radius: 999px; }
+  #editor label { font-size: 13px; }
+  #editor input:not([type=checkbox]), #editor textarea, #version-add input, #version-add textarea { font-size: 16px; }
+  #editor input:not([type=checkbox]) { min-height: 42px; }
+  #editor textarea { min-height: 112px; }
+  .block-head :is(.up, .down) { display: none; } /* bloki przenosi się na kartce */
+  .block-head button, .link-row button, .item-side button { width: 40px; height: 40px; }
+  .add-link, .block > button { padding: 9px 16px; }
+  #save-dialog { margin: 24px auto auto; } /* wyżej, żeby klawiatura go nie zasłoniła */
+}

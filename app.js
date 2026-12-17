@@ -10,8 +10,8 @@ const LANGS = { pl: 'Polski', en: 'English' };
 const MAX_LINKS = 2; // dodatkowe linki poza pierwszym (razem trzy)
 const KEPT_LINKS = 5; // tyle wczytujemy, żeby nie skasować linków zapisanych przed limitem
 const LINK_STUB = 'example.com/portfolio';
-// Układ „komputer”. Telefon (też obrócony poziomo) to reszta; te same warunki są w draft.css i card.js.
-const WIDE = '(min-width: 801px) and (min-height: 501px), (min-width: 801px) and (pointer: fine)';
+// Telefon (też obrócony poziomo); reszta to układ „komputer”. Te same warunki są w draft.css i phone.css.
+const PHONE = window.matchMedia('(max-width: 800px), (max-height: 500px) and (pointer: coarse)');
 // Jaką klawiaturę ma pokazać telefon.
 const KEYBOARD = { email: 'email', phone: 'tel', link: 'url' };
 
@@ -42,7 +42,14 @@ const L = {
       printHint: 'W oknie drukowania wybierz „Zapisz jako PDF”, rozmiar A4 i włącz drukowanie tła.',
       saveVersion: 'Zapisz wersję', versionName: 'Nazwa', versionNote: 'Opis (nieobowiązkowy)', cancel: 'Anuluj', confirmSave: 'Zapisz',
       color: 'Kolor', myCvs: 'Moje CV', fileName: 'Nazwa na liście CV',
-      cvCopy: 'Kopiuj', cvDelete: 'Usuń', look: 'Wygląd', tabPreview: 'Podgląd', tabEdit: 'Edytuj'
+      cvCopy: 'Kopiuj', cvDelete: 'Usuń', look: 'Wygląd',
+      // telefon (phone.js)
+      style: 'Styl', add: 'Dodaj', more: 'Więcej', done: 'Gotowe', next: 'Dalej', language: 'Język', rodoTitle: 'RODO',
+      introTitle: 'Zacznij od siebie', introText: 'Wpisz dane osobowe. Kolejne bloki dodasz potem przyciskiem + prosto na kartce CV.',
+      hint: 'Dotknij bloku, aby go zmienić. Przytrzymaj blok, aby przenieść go w inne miejsce.', hintOk: 'Rozumiem',
+      undo: 'Cofnij', removedBlock: 'Usunięto blok', removedItem: 'Usunięto pozycję',
+      emptyBlocks: 'Puste bloki (nie widać ich na CV)',
+      stubsTitle: 'Na CV zostały teksty przykładowe', stubsText: 'Dotknij bloku, aby go poprawić.', stubsFix: 'Popraw', stubsAnyway: 'Pobierz mimo to'
     },
     personalTitle: 'Dane osobowe', contact: 'Kontakt', addItem: '+ Dodaj pozycję', blockName: 'Nazwa bloku', addLink: '+ Dodaj link', bwOnly: 'Ten szablon jest czarno-biały',
     confirmReset: (name) => `Zresetować „${name}”? Wpisane w tej wersji dane zastąpią teksty przykładowe.`,
@@ -86,7 +93,13 @@ const L = {
       printHint: 'In the print window choose “Save as PDF”, A4 paper size, and turn on background printing.',
       saveVersion: 'Save version', versionName: 'Name', versionNote: 'Description (optional)', cancel: 'Cancel', confirmSave: 'Save',
       color: 'Colour', myCvs: 'My CVs', fileName: 'Name in CV list',
-      cvCopy: 'Duplicate', cvDelete: 'Delete', look: 'Design', tabPreview: 'Preview', tabEdit: 'Edit'
+      cvCopy: 'Duplicate', cvDelete: 'Delete', look: 'Design',
+      style: 'Style', add: 'Add', more: 'More', done: 'Done', next: 'Next', language: 'Language', rodoTitle: 'GDPR',
+      introTitle: 'Start with yourself', introText: 'Fill in your personal details. You will add other sections later with the + button, right on the CV page.',
+      hint: 'Tap a section to edit it. Press and hold a section to move it.', hintOk: 'Got it',
+      undo: 'Undo', removedBlock: 'Section deleted', removedItem: 'Entry deleted',
+      emptyBlocks: 'Empty sections (not shown on the CV)',
+      stubsTitle: 'Your CV still has example text', stubsText: 'Tap a section to fix it.', stubsFix: 'Fix', stubsAnyway: 'Download anyway'
     },
     personalTitle: 'Personal details', contact: 'Contact', addItem: '+ Add entry', blockName: 'Section name', addLink: '+ Add link', bwOnly: 'This template is black and white',
     confirmReset: (name) => `Reset “${name}”? What you typed in this version will be replaced with example text.`,
@@ -254,13 +267,16 @@ function structural() {
 function controls(list, i, question) {
   const filled = () => Object.values(list[i].items ? Object.assign({}, ...list[i].items) : list[i]).some(Boolean);
   return [
-    button('↑', () => { move(list, i, -1); structural(); }, { disabled: i === 0, title: t().up }),
-    button('↓', () => { move(list, i, 1); structural(); }, { disabled: i === list.length - 1, title: t().down }),
+    button('↑', () => { move(list, i, -1); structural(); }, { disabled: i === 0, title: t().up, className: 'up' }),
+    button('↓', () => { move(list, i, 1); structural(); }, { disabled: i === list.length - 1, title: t().down, className: 'down' }),
     button('✕', () => {
-      if (filled() && !confirm(question)) return;
-      list.splice(i, 1);
+      // Na telefonie bez pytania: przez kilka sekund można to cofnąć (phone.js).
+      const undo = PHONE.matches && Boolean($('toast'));
+      if (filled() && !undo && !confirm(question)) return;
+      const [value] = list.splice(i, 1);
       structural();
-    }, { title: t().remove })
+      document.dispatchEvent(new CustomEvent('removed', { detail: { list, index: i, value } }));
+    }, { title: t().remove, className: 'remove' })
   ];
 }
 
@@ -288,6 +304,44 @@ function setLang(lang) {
   structural();
 }
 
+/* ---------- Przyciski i listy wspólne dla komputera i telefonu (phone.js) ---------- */
+
+const langButtons = (cv) => Object.entries(LANGS).map(([id, label]) =>
+  button(label, () => setLang(id), { className: id === cv.lang ? 'on' : '' }));
+
+const rodoButtons = (cv, text) => [[false, text.rodoAfter], [true, text.rodoBottom]].map(([bottom, label]) =>
+  button(label, () => { cv.rodoBottom = bottom; structural(); }, { className: bottom === cv.rodoBottom ? 'on' : '' }));
+
+const templateButtons = (cv, text) => TEMPLATES.map((id) =>
+  button(text.templates[id], () => { cv.template = id; structural(); }, { className: id === cv.template ? 'on' : '' }));
+
+function colorButtons(cv, picked = () => {}) {
+  return COLORS.map((color) => {
+    const b = button('', () => { cv.color = color; picked(); structural(); }, { className: 'swatch' + (color === cv.color ? ' on' : ''), title: color });
+    b.style.background = color;
+    return b;
+  });
+}
+
+// Dodany blok znika z listy. Własnych bloków może być kilka.
+const missingTypes = (cv) => Object.keys(TYPES).filter((type) => type === 'custom' || !cv.blocks.some((b) => b.type === type));
+
+const newestFirst = () => [...state.cvs].sort((a, b) => b.updated - a.updated);
+// Domyślna nazwa ma już datę na końcu, więc nie dopisujemy jej drugi raz.
+const versionLabel = (c, text) => (/\d{2}[./]\d{2}[./]\d{4}( \(\d+\))?$/.test(c.name) ? c.name : `${c.name} · ${new Date(c.updated).toLocaleDateString(text.locale)}`);
+
+function versionRows(cv, text, picked = () => {}) {
+  return newestFirst().map((c) => {
+    const trash = button('', () => deleteCV(c), { className: 'trash', ariaLabel: `${text.remove} ${c.name}` });
+    trash.innerHTML = TRASH; // stały rysunek, bez tekstu użytkownika
+    trash.dataset.tip = text.remove;
+    const pick = button('', () => { picked(); selectCV(c.id); }, { className: 'pick' });
+    pick.append(el('span', { textContent: versionLabel(c, text) }));
+    if (c.note) pick.append(el('small', { textContent: c.note, title: c.note }));
+    return el('div', { className: 'version' + (c.id === cv.id ? ' on' : '') }, pick, trash);
+  });
+}
+
 const TRASH = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 
 // Kolejne linki pod pierwszym: portfolio, GitHub, media społecznościowe.
@@ -308,41 +362,25 @@ function buildEditor() {
 
   document.documentElement.lang = cv.lang;
   for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = text.ui[node.dataset.i18n];
-  if ($('lang')) {
-    $('lang').replaceChildren(...Object.entries(LANGS).map(([id, label]) =>
-      button(label, () => setLang(id), { className: id === cv.lang ? 'on' : '' })));
-  }
+  if ($('lang')) $('lang').replaceChildren(...langButtons(cv));
 
-  const newest = [...state.cvs].sort((a, b) => b.updated - a.updated);
-  // Domyślna nazwa ma już datę na końcu, więc nie dopisujemy jej drugi raz.
-  const describe = (c) => (/\d{2}[./]\d{2}[./]\d{4}( \(\d+\))?$/.test(c.name) ? c.name : `${c.name} · ${new Date(c.updated).toLocaleDateString(text.locale)}`);
   if ($('cv-select')) {
-    $('cv-select').replaceChildren(...newest.map((c) => el('option', { value: c.id, selected: c.id === cv.id, textContent: describe(c) })));
+    $('cv-select').replaceChildren(...newestFirst().map((c) => el('option', { value: c.id, selected: c.id === cv.id, textContent: versionLabel(c, text) })));
     $('cv-name').value = cv.name;
   }
   if ($('version-list')) {
     const folder = $('versions').querySelector('summary');
     folder.title = text.ui.myCvs;
     folder.setAttribute('aria-label', text.ui.myCvs);
-    $('version-list').replaceChildren(...newest.map((c) => {
-      const trash = button('', () => deleteCV(c), { className: 'trash', ariaLabel: `${text.remove} ${c.name}` });
-      trash.innerHTML = TRASH; // stały rysunek, bez tekstu użytkownika
-      trash.dataset.tip = text.remove;
-      const pick = button('', () => { $('versions').open = false; selectCV(c.id); }, { className: 'pick' });
-      pick.append(el('span', { textContent: describe(c) }));
-      if (c.note) pick.append(el('small', { textContent: c.note, title: c.note }));
-      return el('div', { className: 'version' + (c.id === cv.id ? ' on' : '') }, pick, trash);
-    }));
+    $('version-list').replaceChildren(...versionRows(cv, text, () => { $('versions').open = false; }));
   }
   $('rodo').checked = cv.rodo;
   if ($('rodo-pos')) {
     $('rodo-pos').hidden = !cv.rodo;
-    $('rodo-pos').replaceChildren(...[[false, text.rodoAfter], [true, text.rodoBottom]].map(([bottom, label]) =>
-      button(label, () => { cv.rodoBottom = bottom; structural(); }, { className: bottom === cv.rodoBottom ? 'on' : '' })));
+    $('rodo-pos').replaceChildren(...rodoButtons(cv, text));
   }
 
-  $('templates').replaceChildren(...TEMPLATES.map((id) =>
-    button(text.templates[id], () => { cv.template = id; structural(); }, { className: id === cv.template ? 'on' : '' })));
+  $('templates').replaceChildren(...templateButtons(cv, text));
   const mono = MONO.includes(cv.template);
   $('colors').hidden = mono;
   if ($('palette')) {
@@ -356,11 +394,7 @@ function buildEditor() {
     dot.setAttribute('aria-label', dot.title);
     dot.setAttribute('aria-disabled', String(mono));
   }
-  $('colors').replaceChildren(...COLORS.map((color) => {
-    const b = button('', () => { cv.color = color; if ($('palette')) $('palette').open = false; structural(); }, { className: 'swatch' + (color === cv.color ? ' on' : ''), title: color });
-    b.style.background = color;
-    return b;
-  }));
+  $('colors').replaceChildren(...colorButtons(cv, () => { if ($('palette')) $('palette').open = false; }));
 
   $('personal').replaceChildren(el('h2', { textContent: text.personalTitle }),
     ...PERSONAL.flatMap((f) => {
@@ -378,20 +412,21 @@ function buildEditor() {
       const side = block.items.length > 1 && el('div', { className: 'item-side' }, ...[remove, up, down].filter((b) => !b.disabled));
       return el('div', { className: 'item' }, el('div', { className: 'item-fields' }, ...fields), side);
     });
-    return el('div', { className: 'block' },
+    const node = el('div', { className: 'block' },
       el('div', { className: 'block-head' }, title, ...controls(cv.blocks, bi, text.confirmBlock)),
       ...items,
       button(text.addItem, () => { block.items.push(stubItem(block.type, cv.lang)); structural(); }));
+    node.dataset.block = block.id; // telefon pokazuje formularz jednego bloku
+    return node;
   }));
 
-  // Dodany blok znika z listy. Własnych bloków może być kilka.
-  const missing = Object.keys(TYPES).filter((type) => type === 'custom' || !cv.blocks.some((b) => b.type === type));
-  $('add-block').replaceChildren(...missing.map((type) =>
+  $('add-block').replaceChildren(...missingTypes(cv).map((type) =>
     button('+ ' + text.types[type].label, () => {
       if ($('adder')) $('adder').open = false;
       cv.blocks.push(newBlock(type, cv.lang));
       structural();
     })));
+  document.dispatchEvent(new Event('editor-built')); // phone.js odświeża swoje przyciski
 }
 
 /* ---------- Podgląd ---------- */
@@ -416,6 +451,7 @@ function blockUnits(block) {
     out.push(...body.map((line) => unit('div', type.bullets ? 'bullet' : 'para', line)));
   }
   if (out.length && block.title.trim()) out.unshift(unit('h2', 'sec', block.title, true));
+  for (const node of out) node.dataset.block = block.id; // na telefonie blok na kartce da się dotknąć
   return out;
 }
 
@@ -437,10 +473,13 @@ function content(cv) {
   const identity = [name, p.role.trim() && unit('div', 'role', p.role)].filter(Boolean);
   const summary = lines(p.summary).map((s) => unit('p', 'summary', s));
 
+  // Dane osobowe i klauzula też są oznaczone, żeby na telefonie otwierać je dotknięciem.
+  for (const node of [...identity, ...summary]) node.dataset.block = 'personal';
   if (sidebar) {
     main.push(...identity, ...summary);
     const contacts = contactUnits(cv, 'contact');
     if (contacts.length) side.push(unit('h2', 'sec', text.contact, true), ...contacts);
+    for (const node of side) node.dataset.block = 'personal';
   } else {
     if (cv.template === 'kula') head.push(ASCII.sphere());
     head.push(...identity);
@@ -451,7 +490,11 @@ function content(cv) {
   for (const block of cv.blocks) {
     (sidebar && TYPES[block.type].side ? side : main).push(...blockUnits(block));
   }
-  if (cv.rodo) main.push(unit('div', 'rodo', text.rodo));
+  if (cv.rodo) {
+    const note = unit('div', 'rodo', text.rodo);
+    note.dataset.block = 'rodo';
+    main.push(note);
+  }
   // Szablony ASCII mają nad każdym nagłówkiem przegródkę ze znaków.
   const divider = { kula: ASCII.band, bloki: ASCII.slab }[cv.template];
   if (divider) for (const node of main) if (node.matches('h2.sec')) node.prepend(divider());
@@ -463,7 +506,11 @@ function addPage(cv, head) {
   const page = el('div', { className: `page tpl-${cv.template}` });
   page.style.setProperty('--accent', cv.color);
   if (sidebar) page.append(el('div', { className: 'bg' }));
-  if (head.length) page.append(el('header', {}, ...head));
+  if (head.length) {
+    const header = el('header', {}, ...head);
+    header.dataset.block = 'personal';
+    page.append(header);
+  }
   const cols = el('div', { className: 'cols' }, el('div', { className: 'col main' }), sidebar && el('div', { className: 'col side' }));
   page.append(cols);
   $('pages').append(page);
@@ -518,13 +565,14 @@ function render() {
   if (SIDEBAR.includes(cv.template)) flow(cv, side, 'side');
   if (cv.rodo && cv.rodoBottom) dropRodo();
   fit();
+  document.dispatchEvent(new Event('rendered')); // phone.js zaznacza bloki do dotykania
 }
 
 function fit() {
   const pages = $('pages');
   const count = pages.children.length;
   // draft.html: wszystkie strony obok siebie, dopasowane do okna, bez przewijania.
-  if ($('stage') && window.matchMedia(WIDE).matches) {
+  if ($('stage') && !PHONE.matches) {
     const width = count * 794 + (count - 1) * 20;
     const { clientWidth, clientHeight } = $('stage');
     const scale = Math.min(1, clientWidth / width, clientHeight / 1122);
@@ -644,30 +692,6 @@ function printCV() {
   window.print();
 }
 $('pdf').onclick = printCV;
-if ($('pdf-preview')) $('pdf-preview').onclick = printCV;
-
-// Telefon: „Podgląd” i „Edytuj” na dole. Każdy widok pamięta, gdzie był przewinięty.
-// Ukryty podgląd nie dostaje display:none (patrz draft.css), bo strony CV trzeba mierzyć także podczas pisania.
-if ($('tabs')) {
-  const scrolls = { preview: 0, edit: 0 };
-  for (const tab of $('tabs').children) {
-    tab.addEventListener('click', () => {
-      const from = document.body.dataset.view;
-      const to = tab.dataset.view;
-      if (from === to) return;
-      scrolls[from] = window.scrollY;
-      document.body.dataset.view = to;
-      for (const other of $('tabs').children) {
-        other.classList.toggle('on', other === tab);
-        other.setAttribute('aria-pressed', String(other === tab));
-      }
-      window.scrollTo(0, scrolls[to]);
-    });
-  }
-  // iPhone przekazuje dotyk z pustego miejsca do document tylko, gdy po drodze coś go nasłuchuje;
-  // bez tego menu „Dodaj blok” nie zamykałoby się dotknięciem obok.
-  $('editor').addEventListener('click', () => {});
-}
 window.addEventListener('resize', fit);
 window.addEventListener('pagehide', save);
 
