@@ -13,7 +13,7 @@
   .round { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; }
 
   /* Który ekran widać: kartkę CV (cv) albo formularz (personal, block) */
-  .head, #tools, #adder, #pdf, #rodo-box, #personal > h2 { display: none; }
+  .head, #tools, #corner, #adder, #pdf, #rodo-box, #personal > h2 { display: none; }
   #editor { width: auto; padding: 0 14px 28px; border: 0; overflow: visible; }
   body[data-screen="cv"] #editor { padding-bottom: 0; }
   body[data-screen="cv"] #editor > :not(#warning) { display: none; }

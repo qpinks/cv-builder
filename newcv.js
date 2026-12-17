@@ -98,6 +98,11 @@ function styleCarousel(cv, text, { width = 104, onSelect = () => {} } = {}) {
     centre(id, false);
     paint();
   };
+  // Zmiana koloru: miniatury nie są rysowane od nowa, tylko płynnie zmieniają barwę (--accent, draft.css).
+  wrap.recolor = (color) => {
+    wrap.dataset.color = color;
+    for (const page of track.querySelectorAll('.tthumb .page')) page.style.setProperty('--accent', color);
+  };
   wrap.refresh = (source) => {
     const shots = shotsOf(TEMPLATES.map((id) => ({ ...source, template: id })), width);
     cards.forEach((card, i) => card.replaceChildren(shots[i], el('span', { textContent: text.templates[TEMPLATES[i]] })));
@@ -158,7 +163,9 @@ function openNewCV() {
   const { lang } = cv;
   // Nic do zapisania: ktoś ma już taką wersję albo CV jest jeszcze nietknięte (czysty lub szablonowy start).
   const untouched = [undefined, []].some((types) => contentKey(newCV(lang, types)) === contentKey(cv));
-  draft = { template: cv.template, color: cv.color, type: 'template', canGoBack: false };
+  // Nowe CV zawsze startuje od wyglądu podstawowego (szablon i kolor z newCV), a nie od ostatniego wyboru.
+  const base = newCV(lang);
+  draft = { template: base.template, color: base.color, type: 'template', canGoBack: false };
   if (untouched || hasTwin(cv)) stepType(false);
   else stepSave();
 }
@@ -207,8 +214,8 @@ function stepType(canGoBack) {
   draft.canGoBack = canGoBack;
   const text = t().ui;
   const { lang } = current();
-  const make = (types) => ({ ...newCV(lang, types), template: draft.template, color: draft.color });
-  const [blankShot, fullShot] = shotsOf([make([]), make()], 84);
+  // Miniatury to zawsze zaślepki w wyglądzie podstawowym: mają tylko pokazać różnicę między dwoma wariantami.
+  const [blankShot, fullShot] = shotsOf([newCV(lang, []), newCV(lang)], 84);
   const option = (type, shot, title, note) => {
     const b = el('button', { type: 'button', className: 'opt' }, shot, el('span', { className: 'opt-text' }, el('b', { textContent: title }), el('small', { textContent: note })));
     b.addEventListener('click', () => { draft.type = type; stepStyle(); });
@@ -239,7 +246,7 @@ function stepStyle() {
         : el('div', { className: 'swatches' }, ...COLORS.map((color) => {
           const b = el('button', { type: 'button', className: 'swatch' + (color === draft.color ? ' on' : ''), title: color });
           b.style.background = color;
-          b.addEventListener('click', () => { draft.color = color; carousel.refresh(source()); paintColors(); });
+          b.addEventListener('click', () => { draft.color = color; carousel.recolor(color); paintColors(); });
           return b;
         })));
   }

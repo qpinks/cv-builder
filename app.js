@@ -45,7 +45,7 @@ const L = {
       cvCopy: 'Kopiuj', cvDelete: 'Usuń', look: 'Wygląd',
       // telefon (phone.js)
       style: 'Styl', add: 'Dodaj', more: 'Więcej', done: 'Gotowe', next: 'Dalej', language: 'Język', rodoTitle: 'RODO',
-      preview: 'Podgląd', close: 'Zamknij', moveItem: 'Przesuń pozycję', removeItem: 'Usuń pozycję', fitView: 'Dopasuj kartkę', reorder: 'Kolejność', reorderHint: 'Przeciągnij ⠿, aby zmienić kolejność pozycji',
+      preview: 'Podgląd', close: 'Zamknij', moveItem: 'Przesuń pozycję', removeItem: 'Usuń pozycję', fitView: 'Dopasuj kartkę', zoomIn: 'Powiększ', zoomOut: 'Pomniejsz', reorder: 'Kolejność', reorderHint: 'Przeciągnij ⠿, aby zmienić kolejność pozycji',
       backToCv: 'CV', newCv: 'Nowe CV', saveCurrentQ: 'Zapisać obecne CV, zanim zaczniesz nowe?', saveYes: 'Tak, zapisz', dontSave: 'Nie zapisuj',
       newType: 'Jakie CV zaczynasz?', typeBlank: 'Czysty', typeBlankText: 'Tylko imię i dane kontaktowe. Bloki dodajesz sam.',
       typeTemplate: 'Szablonowy', typeTemplateText: 'Typowe bloki z tekstami przykładowymi: doświadczenie, wykształcenie, umiejętności, języki.',
@@ -101,7 +101,7 @@ const L = {
       color: 'Colour', myCvs: 'My CVs', fileName: 'Name in CV list',
       cvCopy: 'Duplicate', cvDelete: 'Delete', look: 'Design',
       style: 'Style', add: 'Add', more: 'More', done: 'Done', next: 'Next', language: 'Language', rodoTitle: 'GDPR',
-      preview: 'Preview', close: 'Close', moveItem: 'Move entry', removeItem: 'Delete entry', fitView: 'Fit card', reorder: 'Order', reorderHint: 'Drag ⠿ to change the order of entries',
+      preview: 'Preview', close: 'Close', moveItem: 'Move entry', removeItem: 'Delete entry', fitView: 'Fit card', zoomIn: 'Zoom in', zoomOut: 'Zoom out', reorder: 'Order', reorderHint: 'Drag ⠿ to change the order of entries',
       backToCv: 'CV', newCv: 'New CV', saveCurrentQ: 'Save the current CV before starting a new one?', saveYes: 'Yes, save', dontSave: 'Don\'t save',
       newType: 'What are you starting?', typeBlank: 'Blank', typeBlankText: 'Just your name and contact details. You add the sections yourself.',
       typeTemplate: 'From template', typeTemplateText: 'Typical sections with sample text: experience, education, skills, languages.',
@@ -249,8 +249,25 @@ function changed() {
 
 /* ---------- Edytor ---------- */
 
+// Pole tekstowe rośnie razem z tekstem, bez uchwytu do rozciągania. Wysokość liczymy też wtedy,
+// gdy pole dopiero się pokaże albo zmieni szerokość (tekst łamie się wtedy inaczej).
+function autosize(area) {
+  let width = 0;
+  const grow = () => {
+    area.style.height = 'auto';
+    area.style.height = `${area.scrollHeight + area.offsetHeight - area.clientHeight}px`;
+  };
+  area.addEventListener('input', grow);
+  new ResizeObserver(() => {
+    if (area.offsetWidth === width) return;
+    width = area.offsetWidth;
+    if (width) grow();
+  }).observe(area);
+}
+
 function field(target, [key, kind, max], label) {
   const input = el(kind === 'area' ? 'textarea' : 'input', { value: target[key], maxLength: max });
+  if (kind === 'area') autosize(input);
   input.dataset.key = key;
   const keyboard = typeof key === 'number' ? 'url' : KEYBOARD[key]; // liczba = kolejny link
   if (keyboard) {
@@ -332,16 +349,30 @@ const langButtons = (cv) => Object.entries(LANGS).map(([id, label]) =>
 const rodoButtons = (cv, text) => [[false, text.rodoAfter], [true, text.rodoBottom]].map(([bottom, label]) =>
   button(label, () => { cv.rodoBottom = bottom; structural(); }, { className: bottom === cv.rodoBottom ? 'on' : '' }));
 
-// Zmiana szablonu i koloru idzie przez motion.restyle: telefon (phone.js) robi z niej płynne przejście,
-// na komputerze zmiana jest natychmiastowa.
+// Zmiana szablonu idzie przez motion.restyle: stara kartka rozpływa się nad nową (phone.js na telefonie,
+// motion.crossfade w card.js na komputerze). Zanim wszystko się załaduje, zmiana jest natychmiastowa.
 const motion = { restyle: (apply) => apply() };
 
 const templateButtons = (cv, text) => TEMPLATES.map((id) =>
   button(text.templates[id], () => motion.restyle(() => { cv.template = id; structural(); }), { className: id === cv.template ? 'on' : '' }));
 
+// Kolor zmienia się na miejscu: istniejące kartki dostają nową wartość --accent i barwa płynnie przechodzi
+// (draft.css). Nic nie jest rysowane od nowa, więc nic nie mruga, ani kartka, ani miniatury w karuzeli.
+function setColor(cv, color) {
+  if (cv.color === color) return;
+  cv.color = color;
+  cv.updated = Date.now();
+  save();
+  for (const page of document.querySelectorAll('#pages .page')) page.style.setProperty('--accent', color);
+  for (const carousel of document.querySelectorAll('#sheet .carousel')) carousel.recolor(color);
+  for (const swatch of document.querySelectorAll('#colors .swatch, #sheet .swatch')) swatch.classList.toggle('on', swatch.title === color);
+  const dot = $('palette')?.querySelector('summary');
+  if (dot && !MONO.includes(cv.template)) dot.style.background = color;
+}
+
 function colorButtons(cv, picked = () => {}) {
   return COLORS.map((color) => {
-    const b = button('', () => motion.restyle(() => { cv.color = color; picked(); structural(); }), { className: 'swatch' + (color === cv.color ? ' on' : ''), title: color });
+    const b = button('', () => { picked(); setColor(cv, color); }, { className: 'swatch' + (color === cv.color ? ' on' : ''), title: color });
     b.style.background = color;
     return b;
   });
@@ -396,6 +427,11 @@ function buildEditor() {
     const folder = $('versions').querySelector('summary');
     folder.title = text.ui.myCvs;
     folder.setAttribute('aria-label', text.ui.myCvs);
+    folder.dataset.tip = text.ui.myCvs;
+    if ($('save-open')) {
+      $('save-open').title = $('save-open').dataset.tip = text.ui.saveVersion;
+      $('save-open').setAttribute('aria-label', text.ui.saveVersion);
+    }
     $('version-list').replaceChildren(...versionRows(cv, text, () => { $('versions').open = false; }));
   }
   $('rodo').checked = cv.rodo;
@@ -674,6 +710,7 @@ $('save-open')?.addEventListener('click', () => {
   $('version-name').placeholder = versionName(current());
   $('save-dialog').showModal();
 });
+if ($('version-note')) autosize($('version-note'));
 $('save-cancel')?.addEventListener('click', () => $('save-dialog').close());
 $('version-add')?.addEventListener('submit', (e) => {
   e.preventDefault();

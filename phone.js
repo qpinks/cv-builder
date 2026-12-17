@@ -147,10 +147,7 @@
     const before = panel.offsetHeight;
     const carousel = panel.querySelector('.carousel');
     carousel.mark(cv.template);
-    if (carousel.dataset.color !== cv.color) { // kolor zmienia też miniatury
-      carousel.dataset.color = cv.color;
-      carousel.refresh(cv);
-    }
+    if (carousel.dataset.color !== cv.color) carousel.recolor(cv.color); // kolor zmienia też miniatury
     const slot = panel.querySelector('.color-slot');
     if ((slot.dataset.mono === '1') === mono) {
       [...slot.querySelectorAll('.swatch')].forEach((b, i) => b.classList.toggle('on', COLORS[i] === cv.color));
@@ -306,10 +303,11 @@
 
   const CALM = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  // Zmiana szablonu lub koloru: stara kartka rozpływa się nad nową zamiast podmieniać się skokiem.
-  // Na komputerze motion.restyle zostaje domyślne (zmiana natychmiastowa).
+  // Zmiana szablonu: stara kartka rozpływa się nad nową zamiast podmieniać się skokiem.
+  // (Kolor zmienia się na miejscu, bez przerysowania: setColor w app.js. Na komputerze to samo robi card.js.)
   motion.restyle = (apply) => {
-    if (!PHONE.matches || CALM.matches) { apply(); return; }
+    if (CALM.matches) { apply(); return; }
+    if (!PHONE.matches) { motion.crossfade(apply); return; }
     const ghost = cloneWithCanvases(pages);
     ghost.removeAttribute('id');
     ghost.className = 'ghost';
