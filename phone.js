@@ -658,6 +658,57 @@
   $('blocks').addEventListener('pointerup', (e) => { if (sort && e.pointerId === sort.pointer) sortDrop(); });
   $('blocks').addEventListener('pointercancel', (e) => { if (sort && e.pointerId === sort.pointer) sortCancel(); });
 
+  /* Na czas przeciągania pozycje składają się do pierwszego pola (krótkie paski). Sąsiad jest wtedy o jeden krok,
+     na miejscu podniesionej pozycji nie ma wielkiej pustej dziury i nie trzeba przewijać strony.
+     Po puszczeniu pozycje rozwijają się z powrotem. */
+  const FOLD_MS = 200;
+  const FOLD_EASE = 'cubic-bezier(.2,.8,.3,1)';
+  const foldBox = (item) => item.querySelector(':scope > .item-fields');
+  const layoutTop = (node) => { let y = 0; for (let n = node; n; n = n.offsetParent) y += n.offsetTop; return y; }; // bez przekształceń, tylko układ
+
+  // Wysokość paska: pierwsze pole z podpisem.
+  function foldSize(item) {
+    const box = foldBox(item);
+    const first = box.firstElementChild;
+    return first ? Math.max(44, Math.ceil(first.getBoundingClientRect().bottom - box.getBoundingClientRect().top)) : 44;
+  }
+
+  // Ustawia wysokość pól pozycji; z animacją rusza od wysokości, jaką pola mają w tej chwili.
+  function foldTo(item, px, animate) {
+    const box = foldBox(item);
+    clearTimeout(box.foldTimer);
+    box.style.overflow = 'hidden';
+    if (animate && !CALM.matches) {
+      box.style.transition = 'none';
+      box.style.maxHeight = `${box.getBoundingClientRect().height}px`;
+      box.getBoundingClientRect(); // wymusza układ, żeby animacja ruszyła od tej wysokości
+      box.style.transition = `max-height ${FOLD_MS}ms ${FOLD_EASE}`;
+    } else {
+      box.style.transition = 'none';
+    }
+    box.style.maxHeight = `${px}px`;
+  }
+
+  function unfold(items) {
+    for (const item of items) {
+      const box = foldBox(item);
+      foldTo(item, box.scrollHeight, true);
+      box.foldTimer = setTimeout(() => { box.style.transition = box.style.maxHeight = box.style.overflow = ''; }, FOLD_MS + 40);
+    }
+  }
+
+  // Trzyma wybrany punkt w tym samym miejscu ekranu, gdy pozycje zmieniają wysokość: palec dalej jest nad tym, co złapał.
+  function holdAt(where, ms) {
+    const y0 = where();
+    const end = performance.now() + ms;
+    const step = () => {
+      const d = where() - y0;
+      if (Math.abs(d) > 0.5) window.scrollBy(0, d);
+      if (performance.now() < end) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   function startSort(grip, e) {
     if (sort) return;
     const item = grip.closest('.item');
@@ -666,32 +717,77 @@
     const block = current().blocks.find((b) => b.id === blockEl.dataset.block);
     const from = nodes.indexOf(item);
     if (!block || from < 0 || nodes.length !== block.items.length) return;
-    const boxes = nodes.map((n) => {
-      const r = n.getBoundingClientRect();
-      return { top: r.top + window.scrollY, height: r.height, margin: parseFloat(getComputedStyle(n).marginTop) || 0 };
-    });
-    sort = { item, blockEl, block, nodes, boxes, from, to: from, pointer: e.pointerId, y: e.clientY, frame: 0,
-      grab: e.clientY + window.scrollY - boxes[from].top }; // w którym miejscu pozycji złapał ją palec
+    // boxes i grab są liczone, gdy paski już się złożą (sortReady); sizes to wysokości pasków, do których pozycje się składają
+    sort = { item, blockEl, block, nodes, sizes: nodes.map(foldSize), boxes: null, from, to: from, pointer: e.pointerId, y: e.clientY, frame: 0, timer: 0,
+      ready: false, grab: 0, dir: 0, ext: 0, lead: 20 };
     try { grip.setPointerCapture(e.pointerId); } catch (err) { /* wskaźnik już się skończył */ }
     blockEl.classList.add('sorting');
     item.classList.add('lifted');
     if (navigator.vibrate) navigator.vibrate(12);
-    sortMove();
+    holdAt(() => { const r = grip.getBoundingClientRect(); return r.top + r.height / 2; }, FOLD_MS + 60); // uchwyt zostaje pod palcem
+    nodes.forEach((n, i) => foldTo(n, sort.sizes[i], true));
+    sort.timer = setTimeout(sortReady, CALM.matches ? 30 : FOLD_MS + 40);
     sort.frame = requestAnimationFrame(sortScroll);
   }
 
-  // Kolejność po zmianie: przeciągana pozycja wchodzi przed te, których środek jest powyżej jej środka.
+  // Paski stoją już na swoich miejscach: mierzymy je i zaczynamy przesuwać.
+  function sortReady() {
+    if (!sort) return;
+    const { nodes, from } = sort;
+    const boxes = nodes.map((n) => {
+      const r = n.getBoundingClientRect();
+      return { top: r.top + window.scrollY, height: r.height, margin: parseFloat(getComputedStyle(n).marginTop) || 0 };
+    });
+    sort.boxes = boxes;
+    sort.lead = clamp(boxes.reduce((sum, b) => sum + b.height + b.margin, 0) / boxes.length * 0.25, 14, 36); // „ćwierć kroku”
+    // Względem paska: gdy strona skróciła się za bardzo, żeby przewinięciem utrzymać go pod palcem, pasek zostaje na swoim miejscu
+    // i idzie za ruchem palca, zamiast przeskakiwać pod niego (inaczej od razu zamieniłby się z innymi pozycjami).
+    sort.grab = sort.y + window.scrollY - boxes[from].top;
+    sort.ext = sort.y + window.scrollY - sort.grab;
+    sort.ready = true;
+    sortMove();
+  }
+
+  // Gdzie pozycja wyląduje po puszczeniu. Liczy się kierunek ruchu: pozycja zamienia się z sąsiadem już po przesunięciu o ćwierć kroku
+  // w tę stronę, nie trzeba dojechać do połowy sąsiada. Kierunek zmienia się dopiero po cofnięciu o TURN px, więc drżenie palca
+  // na granicy nie przestawia pozycji tam i z powrotem, a celować w przerwę między pozycjami nie trzeba.
+  const TURN = 14;
   function sortOrder() {
     const { boxes, nodes, from } = sort;
     const top = sort.y + window.scrollY - sort.grab; // górna krawędź przeciąganej pozycji
-    const center = top + boxes[from].height / 2;
+    if (sort.dir === 1) {
+      if (top > sort.ext) sort.ext = top;
+      else if (sort.ext - top > TURN) { sort.dir = -1; sort.ext = top; }
+    } else if (sort.dir === -1) {
+      if (top < sort.ext) sort.ext = top;
+      else if (top - sort.ext > TURN) { sort.dir = 1; sort.ext = top; }
+    } else if (Math.abs(top - sort.ext) > 4) {
+      sort.dir = top > sort.ext ? 1 : -1;
+      sort.ext = top;
+    }
+    const aim = top + sort.dir * sort.lead; // w stronę ruchu patrzymy trochę do przodu
     const others = nodes.map((_, i) => i).filter((i) => i !== from);
-    const to = others.filter((i) => boxes[i].top + boxes[i].height / 2 < center).length;
+    let to = from;
+    let best = Infinity;
+    for (let k = 0; k < nodes.length; k++) {
+      let cursor = boxes[0].top - boxes[0].margin;
+      let at = 0;
+      for (const i of [...others.slice(0, k), from, ...others.slice(k)]) { // tak ułożą się pozycje, gdy przeciągana stoi na miejscu k
+        const here = cursor + boxes[i].margin;
+        if (i === from) at = here;
+        cursor = here + boxes[i].height;
+      }
+      if (Math.abs(at - aim) < best) { best = Math.abs(at - aim); to = k; }
+    }
+    // Dopóki palec jedzie w jedną stronę, pozycja tylko posuwa się dalej w tę stronę; wraca dopiero po zawróceniu (TURN)
+    if (sort.dir === 1) to = Math.max(to, sort.to);
+    else if (sort.dir === -1) to = Math.min(to, sort.to);
     others.splice(to, 0, from);
     return { order: others, to, top };
   }
 
   function sortMove() {
+    if (!sort.ready) return;
     const { boxes, nodes, from } = sort;
     const { order, to, top } = sortOrder();
     sort.to = to;
@@ -707,44 +803,57 @@
   // Przy górnej i dolnej krawędzi ekranu formularz sam się przewija.
   function sortScroll() {
     if (!sort) return;
-    const top = $('screen-top').getBoundingClientRect().bottom + 40;
-    const bottom = window.innerHeight - 70;
-    const speed = sort.y < top ? -Math.min(16, (top - sort.y) / 3) : sort.y > bottom ? Math.min(16, (sort.y - bottom) / 3) : 0;
-    if (speed) {
-      window.scrollBy(0, speed);
-      sortMove();
+    if (sort.ready) {
+      const top = $('screen-top').getBoundingClientRect().bottom + 40;
+      const bottom = window.innerHeight - 70;
+      const speed = sort.y < top ? -Math.min(16, (top - sort.y) / 3) : sort.y > bottom ? Math.min(16, (sort.y - bottom) / 3) : 0;
+      if (speed) {
+        window.scrollBy(0, speed);
+        sortMove();
+      }
     }
     sort.frame = requestAnimationFrame(sortScroll);
   }
 
+  // Bez zmiany kolejności (albo anulowane): pozycje wracają na miejsce i rozwijają się.
   function sortClear() {
     const { nodes, blockEl, item } = sort;
     cancelAnimationFrame(sort.frame);
+    clearTimeout(sort.timer);
     item.classList.remove('lifted');
     for (const n of nodes) n.style.transform = ''; // przejście z CSS odprowadza pozycje na miejsce
-    setTimeout(() => blockEl.classList.remove('sorting'), 260);
+    holdAt(() => layoutTop(item) - window.scrollY, FOLD_MS + 60);
+    unfold(nodes);
+    setTimeout(() => blockEl.classList.remove('sorting'), FOLD_MS + 60);
     sort = null;
   }
 
   function sortCancel() { sortClear(); }
 
   function sortDrop() {
-    const { nodes, from, to, block, blockEl } = sort;
-    if (to === from) { sortClear(); return; }
+    if (!sort.ready || sort.to === sort.from) { sortClear(); return; }
+    const { nodes, from, to, block, blockEl, sizes } = sort;
     const { order } = sortOrder();
     // gdzie każda pozycja stoi w tej chwili, żeby po przebudowie formularza dojechała na swoje miejsce
     const was = nodes.map((n) => n.getBoundingClientRect().top + window.scrollY);
     cancelAnimationFrame(sort.frame);
+    clearTimeout(sort.timer);
     sort = null;
     const [moved] = block.items.splice(from, 1);
     block.items.splice(to, 0, moved);
     structural();
     const open = $('blocks').querySelector(`.block[data-block="${blockEl.dataset.block}"]`);
-    if (!open || CALM.matches) return;
-    [...open.querySelectorAll(':scope > .item')].forEach((n, j) => {
-      const dy = was[order[j]] - (n.getBoundingClientRect().top + window.scrollY);
-      if (Math.abs(dy) > 0.5) n.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.3,1)' });
-    });
+    if (!open) return;
+    const fresh = [...open.querySelectorAll(':scope > .item')];
+    fresh.forEach((n, j) => foldTo(n, sizes[order[j]], false)); // nowy formularz jest pełny: najpierw składamy go tak, jak stały paski
+    if (!CALM.matches) {
+      fresh.forEach((n, j) => {
+        const dy = was[order[j]] - (n.getBoundingClientRect().top + window.scrollY);
+        if (Math.abs(dy) > 0.5) n.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 200, easing: FOLD_EASE });
+      });
+    }
+    holdAt(() => layoutTop(fresh[to]) - window.scrollY, FOLD_MS + 60);
+    unfold(fresh);
   }
 
   /* ---------- Podgląd: CV na całym ekranie, na przyciemnionym tle ----------
@@ -758,6 +867,8 @@
   const VX = 12; // marginesy po bokach kartki
   const VTOP = 64; // najmniejsze miejsce nad kartką na przycisk zamknięcia
   const BACK = 'rgba(12,16,24,.94)'; // przyciemnione tło Podglądu (to samo co w CSS)
+  const VGAP = 36; // odstęp między kartkami (w pikselach kartki): tyle luzu, żeby przechylona kartka nie nachodziła na sąsiednią
+  const VPITCH = 1122 + VGAP; // od góry jednej kartki do góry następnej
   const VBOTTOM = 28;
   const VMAX = 4; // największe powiększenie
   let viewerOpen = false;
@@ -789,7 +900,7 @@
     const s = vBase * vZoom;
     vPages.style.transform = `scale(${s})`;
     vSizer.style.width = `${794 * s + 2 * VX}px`;
-    vSizer.style.height = `${(vPages.children.length * 1142 - 20) * s + vTop + VBOTTOM}px`;
+    vSizer.style.height = `${(vPages.children.length * VPITCH - VGAP) * s + vTop + VBOTTOM}px`;
   }
 
   // Punkt kartki (w pikselach strony A4), który jest teraz pod współrzędnymi ekranu x, y.
@@ -1186,7 +1297,10 @@
       if (same) return;
       // Kartka zawsze ma przekształcenie 3D (płaskie to kąt 0), a blask tylko zmienia przezroczystość i położenie.
       // Dzięki temu nic się nie włącza ani nie wyłącza i telefon nie musi przemalowywać całej kartki.
-      t.pages[i].style.transform = `perspective(1800px) rotateX(${p.x.toFixed(3)}deg) rotateY(${p.y.toFixed(3)}deg)`;
+      // Przechylony brzeg jest bliżej oka i przez perspektywę robi się większy, więc kartka nachodziłaby na sąsiednią.
+      // Dlatego przy przechyle trochę się zmniejsza (najwyżej do ~95%), a przy płaskiej kartce skala to dokładnie 1.
+      const near = (561 * Math.sin(Math.abs(p.x) * Math.PI / 180) + 397 * Math.sin(Math.abs(p.y) * Math.PI / 180)) / 1800;
+      t.pages[i].style.transform = `scale(${(1 - 0.6 * near).toFixed(4)}) perspective(1800px) rotateX(${p.x.toFixed(3)}deg) rotateY(${p.y.toFixed(3)}deg)`;
       const glare = t.glares[i];
       glare.classList.toggle('on', on);
       glare.style.transform = `translate3d(${(-1270.4 * (0.8 - 0.006 * p.gx)).toFixed(1)}px, 0, 0)`; // blask: dawne background-position kartki 260% szerokości
@@ -1200,7 +1314,7 @@
     const s = vBase * vZoom;
     const h = vScroll.clientHeight;
     const area = t.pages.map((_, i) => {
-      const top = vTop - vScroll.scrollTop + i * 1142 * s;
+      const top = vTop - vScroll.scrollTop + i * VPITCH * s;
       return Math.max(0, Math.min(top + 1122 * s, h) - Math.max(top, 0));
     });
     const best = area.indexOf(Math.max(...area));
@@ -1223,6 +1337,7 @@
 
   bar();
   mark();
+  decorateItems(); // pierwsza budowa formularza była jeszcze przed wczytaniem tego pliku, więc uchwyty i kosz dodajemy tu
   if (PHONE.matches) {
     const step = recall();
     if (step === 'hint') showHint();
