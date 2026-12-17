@@ -1,10 +1,11 @@
 /* Telefon: kartka CV z blokami do dotykania (phone.js). Na komputerze i w druku tych elementów nie ma. */
-#phone-top, #screen-top, #phone-bar, #sheet, #toast, #hint, #drag-chip, #viewer, #intro, #editor > #intro-next, #editor > #block-delete, .item-side .grip, .item-side .bin { display: none; }
+#phone-top, #screen-top, #phone-bar, #screen-nav, .reorder-bar, #sheet, #toast, #hint, #drag-chip, #viewer, #intro, #editor > #intro-next, #editor > #block-delete, .item-side .grip, .item-side .bin { display: none; }
 @media print { .hit { display: none; } }
 
 /* Te same warunki co PHONE w app.js */
 @media screen and (max-width: 800px), screen and (max-height: 500px) and (pointer: coarse) {
   html, body { height: auto; }
+  * { -webkit-tap-highlight-color: transparent; } /* Android nie rysuje niebieskiego prostokąta w miejscu dotknięcia */
   /* Strona się nie powiększa palcami (przy powiększeniu miga rozmycie u góry). CV powiększa się w Podglądzie. */
   html, body { touch-action: pan-x pan-y; }
   body { display: block; padding-bottom: 92px; } /* miejsce na dolne przyciski */
@@ -55,6 +56,14 @@
   #phone-bar button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 46px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: #1d2430; font-size: 15px; font-weight: 600; }
   #phone-bar button:active { background: #eef1f5; }
   #phone-bar #phone-pdf { background: #14365c; color: #fff; }
+  /* Dolny pasek w formularzu: poprzedni i następny blok w kolejności z CV */
+  #screen-nav:not([hidden]) { position: fixed; z-index: 7; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(420px, 100% - 24px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 6px; background: rgba(255,255,255,.92); border: 1px solid #dde2e9; border-radius: 999px; box-shadow: 0 8px 28px rgba(0,0,0,.18); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #screen-nav button { display: flex; align-items: center; gap: 4px; min-width: 0; height: 46px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: #1d2430; font-size: 14px; font-weight: 600; }
+  #screen-nav button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #screen-nav button svg { flex: none; }
+  #screen-nav #nav-next { justify-content: flex-end; background: #14365c; color: #fff; }
+  #screen-nav button:active { filter: brightness(.94); }
+  #screen-nav button[aria-disabled="true"] { visibility: hidden; } /* na pierwszym i ostatnim ekranie nie ma dokąd iść */
   #phone-bar #phone-add svg { width: 26px; height: 26px; } /* sam „+”, równo na środku panelu; nazwa jest w podpowiedzi i dla czytników ekranu */
 
   /* Arkusz wysuwany z dołu: styl i kolor, nowy blok, menu ⋯, ostrzeżenie przed PDF */
@@ -129,11 +138,19 @@
   .item-side .remove { font-size: 0; color: #c01d38; border-color: #f3c3cc; background: #fff5f7; }
   .item-side .bin { display: grid; place-items: center; }
   .item-side .bin svg { width: 20px; height: 20px; }
-  .item-side .grip { display: grid; place-items: center; position: absolute; left: 0; top: 50%; margin-top: -20px; padding: 0; border-color: transparent; background: none; color: #7b8391; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+  .item-side .grip { display: none; place-items: center; position: absolute; left: 0; top: 50%; margin-top: -20px; padding: 0; border-color: transparent; background: none; color: #7b8391; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
   .block.sorting { -webkit-user-select: none; user-select: none; }
+  /* Tryb kolejności: pozycje są złożone do pasków, na każdym uchwyt „⠿”. Pól nie da się dotknąć, więc nic się nie zaznacza. */
+  .reorder-bar { display: flex; justify-content: flex-end; margin: 0 0 10px; }
+  .reorder { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; }
+  .block.ordering { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .block.ordering .item-fields { pointer-events: none; }
+  .block.ordering .item-side .grip { display: grid; }
+  .block.ordering > button, .block.ordering > .reorder-bar { display: none; }
+  body.ordering #block-delete, body.ordering #screen-nav, body[data-screen="cv"] #screen-nav { display: none !important; }
   .block.sorting .item { transition: transform .22s cubic-bezier(.2,.8,.3,1); }
-  /* Podczas przeciągania pozycje są złożone do jednego pola, a kosz nachodziłby na uchwyt, więc na ten czas znika */
-  .block.sorting .item-side .remove { opacity: 0; pointer-events: none; }
+  /* W trybie kolejności kosz znika (zostaje jego miejsce), żeby nie nachodził na uchwyt */
+  .block.ordering .item-side .remove { visibility: hidden; }
   /* Podniesiona pozycja stoi na białej „karcie”, która wystaje poza pola. Karta jest osobną warstwą z tyłu, więc pola nie zmieniają rozmiaru. */
   .block.sorting .item.lifted { transition: none; position: relative; z-index: 5; isolation: isolate; border-top-color: transparent; }
   .block.sorting .item.lifted::before { content: ""; position: absolute; z-index: -1; inset: -12px -14px; border-radius: 20px; background: #fff; box-shadow: 0 16px 34px rgba(0,0,0,.18), 0 2px 8px rgba(0,0,0,.08); }

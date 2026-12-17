@@ -39,11 +39,13 @@
 
   function drop() {
     const was = layer;
+    exitOrdering(false);
     layer = null;
     sheet.hidden = true;
     if (was?.kind === 'viewer') { closeViewer(); return; }
     if (was?.kind !== 'screen') return;
     body.dataset.screen = 'cv';
+    navUpdate();
     window.scrollTo(0, cvScroll);
     if (was.intro) { remember('hint'); showHint(); }
   }
@@ -64,15 +66,19 @@
     const screen = layer?.kind === 'screen' ? layer : null;
     const block = screen?.name === 'block' && cv.blocks.find((b) => b.id === screen.block);
     if (screen?.name === 'block' && !block) { leave(); return; } // blok właśnie usunięto
-    $('screen-title').textContent = !screen ? '' : block ? text.types[block.type].label : text.personalTitle;
+    $('screen-title').textContent = !screen ? '' : ordering ? text.ui.reorder : block ? text.types[block.type].label : text.personalTitle;
     $('screen-done').textContent = screen?.intro ? text.ui.next : text.ui.done;
     $('intro').hidden = !screen?.intro;
     $('intro-next').hidden = !screen?.intro;
     $('intro-lang').replaceChildren(...langButtons(cv));
     for (const node of $('blocks').children) node.classList.toggle('open', Boolean(block) && node.dataset.block === block.id);
+    navUpdate();
   }
 
-  $('screen-done').addEventListener('click', leave);
+  $('screen-done').addEventListener('click', () => {
+    if (ordering) { exitOrdering(true); paint(); return; } // w trybie kolejności „Gotowe” kończy tylko ten tryb
+    leave();
+  });
   // Duży przycisk na dole formularza zamiast krzyżyka w nagłówku bloku (krzyżyk wyglądał jak „zamknij”).
   $('block-delete').addEventListener('click', () => {
     $('blocks').querySelector('.block.open .block-head .remove')?.click();
@@ -622,8 +628,21 @@
 
   const GRIP = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/></svg>'; // stały rysunek, bez tekstu użytkownika
 
+  const ARROWS = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M5 7l3-3 3 3M16 20V4M13 17l3 3 3-3"/></svg>';
+
   function decorateItems() {
     const { moveItem, removeItem } = t().ui;
+    // Przycisk „Kolejność” nad pozycjami bloku (tylko gdy jest co przestawiać)
+    for (const blockEl of $('blocks').querySelectorAll('.block')) {
+      const count = blockEl.querySelectorAll(':scope > .item').length;
+      const has = blockEl.querySelector(':scope > .reorder-bar');
+      if (count < 2) { has?.remove(); continue; }
+      if (has) continue;
+      const button = el('button', { type: 'button', className: 'reorder' });
+      button.innerHTML = ARROWS; // stały rysunek, bez tekstu użytkownika
+      button.append(t().ui.reorder);
+      blockEl.prepend(el('div', { className: 'reorder-bar' }, button));
+    }
     for (const side of $('blocks').querySelectorAll('.item-side')) {
       if (side.querySelector('.grip')) continue;
       const grip = el('button', { type: 'button', className: 'grip', title: moveItem });
@@ -658,13 +677,13 @@
   $('blocks').addEventListener('pointerup', (e) => { if (sort && e.pointerId === sort.pointer) sortDrop(); });
   $('blocks').addEventListener('pointercancel', (e) => { if (sort && e.pointerId === sort.pointer) sortCancel(); });
 
-  /* Na czas przeciągania pozycje składają się do pierwszego pola (krótkie paski). Sąsiad jest wtedy o jeden krok,
-     na miejscu podniesionej pozycji nie ma wielkiej pustej dziury i nie trzeba przewijać strony.
-     Po puszczeniu pozycje rozwijają się z powrotem. */
+  /* Tryb kolejności (przycisk „Kolejność” nad pozycjami): pozycje składają się do pasków z pierwszym polem, na każdym uchwyt „⠿”.
+     Układ jest wtedy stały, więc przeciąganie zaczyna się od razu pod palcem, a pola są nietykalne i nic się nie zaznacza. */
   const FOLD_MS = 200;
   const FOLD_EASE = 'cubic-bezier(.2,.8,.3,1)';
   const foldBox = (item) => item.querySelector(':scope > .item-fields');
-  const layoutTop = (node) => { let y = 0; for (let n = node; n; n = n.offsetParent) y += n.offsetTop; return y; }; // bez przekształceń, tylko układ
+  const itemsOf = (blockEl) => [...blockEl.querySelectorAll(':scope > .item')];
+  let ordering = null; // id bloku, który jest w trybie kolejności
 
   // Wysokość paska: pierwsze pole z podpisem.
   function foldSize(item) {
@@ -689,63 +708,75 @@
     box.style.maxHeight = `${px}px`;
   }
 
+  const unfoldNow = (item) => { const box = foldBox(item); clearTimeout(box.foldTimer); box.style.transition = box.style.maxHeight = box.style.overflow = ''; };
+
   function unfold(items) {
     for (const item of items) {
       const box = foldBox(item);
       foldTo(item, box.scrollHeight, true);
-      box.foldTimer = setTimeout(() => { box.style.transition = box.style.maxHeight = box.style.overflow = ''; }, FOLD_MS + 40);
+      box.foldTimer = setTimeout(() => unfoldNow(item), FOLD_MS + 40);
     }
   }
 
-  // Trzyma wybrany punkt w tym samym miejscu ekranu, gdy pozycje zmieniają wysokość: palec dalej jest nad tym, co złapał.
-  function holdAt(where, ms) {
-    const y0 = where();
-    const end = performance.now() + ms;
-    const step = () => {
-      const d = where() - y0;
-      if (Math.abs(d) > 0.5) window.scrollBy(0, d);
-      if (performance.now() < end) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
+  function enterOrdering(blockEl) {
+    if (ordering || sort) return;
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); // chowa klawiaturę
+    ordering = blockEl.dataset.block;
+    body.classList.add('ordering');
+    blockEl.classList.add('ordering');
+    itemsOf(blockEl).forEach((n) => foldTo(n, foldSize(n), true));
+    paint();
   }
 
+  // animate: pozycje rozwijają się; bez animacji (zmiana ekranu) tylko czyścimy styl. Wołający odświeża tytuł przez paint().
+  function exitOrdering(animate) {
+    if (!ordering) return;
+    const blockEl = $('blocks').querySelector(`.block[data-block="${ordering}"]`);
+    ordering = null;
+    body.classList.remove('ordering');
+    if (!blockEl) return;
+    blockEl.classList.remove('ordering');
+    if (animate) unfold(itemsOf(blockEl)); else itemsOf(blockEl).forEach(unfoldNow);
+  }
+
+  // Formularz zbudowano od nowa (np. po przeniesieniu pozycji): tryb kolejności zostaje, pozycje od razu stoją złożone.
+  function applyOrdering() {
+    if (!ordering) return;
+    const blockEl = $('blocks').querySelector(`.block[data-block="${ordering}"]`);
+    const nodes = blockEl ? itemsOf(blockEl) : [];
+    if (nodes.length < 2) { ordering = null; body.classList.remove('ordering'); return; }
+    body.classList.add('ordering');
+    blockEl.classList.add('ordering');
+    nodes.forEach((n) => foldTo(n, foldSize(n), false));
+  }
+
+  $('blocks').addEventListener('click', (e) => {
+    const button = e.target.closest('.reorder');
+    if (button) enterOrdering(button.closest('.block'));
+  });
+  $('blocks').addEventListener('contextmenu', (e) => { if (ordering) e.preventDefault(); }); // długi dotyk nie otwiera menu „Kopiuj”
+
   function startSort(grip, e) {
-    if (sort) return;
+    if (sort || !ordering) return;
     const item = grip.closest('.item');
     const blockEl = item.closest('.block');
-    const nodes = [...blockEl.querySelectorAll(':scope > .item')];
+    const nodes = itemsOf(blockEl);
     const block = current().blocks.find((b) => b.id === blockEl.dataset.block);
     const from = nodes.indexOf(item);
     if (!block || from < 0 || nodes.length !== block.items.length) return;
-    // boxes i grab są liczone, gdy paski już się złożą (sortReady); sizes to wysokości pasków, do których pozycje się składają
-    sort = { item, blockEl, block, nodes, sizes: nodes.map(foldSize), boxes: null, from, to: from, pointer: e.pointerId, y: e.clientY, frame: 0, timer: 0,
-      ready: false, grab: 0, dir: 0, ext: 0, lead: 20 };
-    try { grip.setPointerCapture(e.pointerId); } catch (err) { /* wskaźnik już się skończył */ }
-    blockEl.classList.add('sorting');
-    item.classList.add('lifted');
-    if (navigator.vibrate) navigator.vibrate(12);
-    holdAt(() => { const r = grip.getBoundingClientRect(); return r.top + r.height / 2; }, FOLD_MS + 60); // uchwyt zostaje pod palcem
-    nodes.forEach((n, i) => foldTo(n, sort.sizes[i], true));
-    sort.timer = setTimeout(sortReady, CALM.matches ? 30 : FOLD_MS + 40);
-    sort.frame = requestAnimationFrame(sortScroll);
-  }
-
-  // Paski stoją już na swoich miejscach: mierzymy je i zaczynamy przesuwać.
-  function sortReady() {
-    if (!sort) return;
-    const { nodes, from } = sort;
     const boxes = nodes.map((n) => {
       const r = n.getBoundingClientRect();
       return { top: r.top + window.scrollY, height: r.height, margin: parseFloat(getComputedStyle(n).marginTop) || 0 };
     });
-    sort.boxes = boxes;
-    sort.lead = clamp(boxes.reduce((sum, b) => sum + b.height + b.margin, 0) / boxes.length * 0.25, 14, 36); // „ćwierć kroku”
-    // Względem paska: gdy strona skróciła się za bardzo, żeby przewinięciem utrzymać go pod palcem, pasek zostaje na swoim miejscu
-    // i idzie za ruchem palca, zamiast przeskakiwać pod niego (inaczej od razu zamieniłby się z innymi pozycjami).
-    sort.grab = sort.y + window.scrollY - boxes[from].top;
-    sort.ext = sort.y + window.scrollY - sort.grab;
-    sort.ready = true;
+    const grab = e.clientY + window.scrollY - boxes[from].top; // w którym miejscu paska jest palec
+    sort = { item, blockEl, block, nodes, boxes, from, to: from, pointer: e.pointerId, y: e.clientY, frame: 0, grab, dir: 0, ext: boxes[from].top,
+      lead: clamp(boxes.reduce((sum, b) => sum + b.height + b.margin, 0) / boxes.length * 0.25, 14, 36) }; // „ćwierć kroku”
+    try { grip.setPointerCapture(e.pointerId); } catch (err) { /* wskaźnik już się skończył */ }
+    blockEl.classList.add('sorting');
+    item.classList.add('lifted');
+    if (navigator.vibrate) navigator.vibrate(12);
     sortMove();
+    sort.frame = requestAnimationFrame(sortScroll);
   }
 
   // Gdzie pozycja wyląduje po puszczeniu. Liczy się kierunek ruchu: pozycja zamienia się z sąsiadem już po przesunięciu o ćwierć kroku
@@ -787,7 +818,6 @@
   }
 
   function sortMove() {
-    if (!sort.ready) return;
     const { boxes, nodes, from } = sort;
     const { order, to, top } = sortOrder();
     sort.to = to;
@@ -803,57 +833,45 @@
   // Przy górnej i dolnej krawędzi ekranu formularz sam się przewija.
   function sortScroll() {
     if (!sort) return;
-    if (sort.ready) {
-      const top = $('screen-top').getBoundingClientRect().bottom + 40;
-      const bottom = window.innerHeight - 70;
-      const speed = sort.y < top ? -Math.min(16, (top - sort.y) / 3) : sort.y > bottom ? Math.min(16, (sort.y - bottom) / 3) : 0;
-      if (speed) {
-        window.scrollBy(0, speed);
-        sortMove();
-      }
+    const top = $('screen-top').getBoundingClientRect().bottom + 40;
+    const bottom = window.innerHeight - 70;
+    const speed = sort.y < top ? -Math.min(16, (top - sort.y) / 3) : sort.y > bottom ? Math.min(16, (sort.y - bottom) / 3) : 0;
+    if (speed) {
+      window.scrollBy(0, speed);
+      sortMove();
     }
     sort.frame = requestAnimationFrame(sortScroll);
   }
 
-  // Bez zmiany kolejności (albo anulowane): pozycje wracają na miejsce i rozwijają się.
+  // Bez zmiany kolejności (albo anulowane): pozycje wracają na miejsce, tryb kolejności trwa dalej.
   function sortClear() {
     const { nodes, blockEl, item } = sort;
     cancelAnimationFrame(sort.frame);
-    clearTimeout(sort.timer);
     item.classList.remove('lifted');
     for (const n of nodes) n.style.transform = ''; // przejście z CSS odprowadza pozycje na miejsce
-    holdAt(() => layoutTop(item) - window.scrollY, FOLD_MS + 60);
-    unfold(nodes);
-    setTimeout(() => blockEl.classList.remove('sorting'), FOLD_MS + 60);
+    setTimeout(() => blockEl.classList.remove('sorting'), 260);
     sort = null;
   }
 
   function sortCancel() { sortClear(); }
 
   function sortDrop() {
-    if (!sort.ready || sort.to === sort.from) { sortClear(); return; }
-    const { nodes, from, to, block, blockEl, sizes } = sort;
+    if (sort.to === sort.from) { sortClear(); return; }
+    const { nodes, from, to, block, blockEl } = sort;
     const { order } = sortOrder();
     // gdzie każda pozycja stoi w tej chwili, żeby po przebudowie formularza dojechała na swoje miejsce
     const was = nodes.map((n) => n.getBoundingClientRect().top + window.scrollY);
     cancelAnimationFrame(sort.frame);
-    clearTimeout(sort.timer);
     sort = null;
     const [moved] = block.items.splice(from, 1);
     block.items.splice(to, 0, moved);
-    structural();
+    structural(); // „editor-built” składa nowe pozycje z powrotem w paski (applyOrdering)
     const open = $('blocks').querySelector(`.block[data-block="${blockEl.dataset.block}"]`);
-    if (!open) return;
-    const fresh = [...open.querySelectorAll(':scope > .item')];
-    fresh.forEach((n, j) => foldTo(n, sizes[order[j]], false)); // nowy formularz jest pełny: najpierw składamy go tak, jak stały paski
-    if (!CALM.matches) {
-      fresh.forEach((n, j) => {
-        const dy = was[order[j]] - (n.getBoundingClientRect().top + window.scrollY);
-        if (Math.abs(dy) > 0.5) n.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 200, easing: FOLD_EASE });
-      });
-    }
-    holdAt(() => layoutTop(fresh[to]) - window.scrollY, FOLD_MS + 60);
-    unfold(fresh);
+    if (!open || CALM.matches) return;
+    itemsOf(open).forEach((n, j) => {
+      const dy = was[order[j]] - (n.getBoundingClientRect().top + window.scrollY);
+      if (Math.abs(dy) > 0.5) n.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 200, easing: FOLD_EASE });
+    });
   }
 
   /* ---------- Podgląd: CV na całym ekranie, na przyciemnionym tle ----------
@@ -1321,9 +1339,59 @@
     return area[t.active] >= area[best] * 0.85 ? t.active : best;
   }
 
+  /* ---------- Poprzedni i następny blok w formularzu, bez wychodzenia na CV ---------- */
+
+  const navPrev = $('nav-prev');
+  const navNext = $('nav-next');
+
+  // Kolejność jak na CV: najpierw dane osobowe, potem bloki od góry do dołu.
+  function screenList() {
+    const text = t();
+    return [{ name: 'personal', block: null, label: text.personalTitle },
+      ...current().blocks.map((b) => ({ name: 'block', block: b.id, label: b.title.trim() || text.types[b.type].label }))];
+  }
+
+  function navAt(list) {
+    return list.findIndex((s) => s.name === layer.name && s.block === (layer.block || null));
+  }
+
+  function navUpdate() {
+    const show = layer?.kind === 'screen' && !layer.intro && !ordering;
+    $('screen-nav').hidden = !show;
+    if (!show) return;
+    const text = t();
+    const list = screenList();
+    const at = navAt(list);
+    for (const [button, target, word] of [[navPrev, list[at - 1], text.ui.prevBlock], [navNext, list[at + 1], text.ui.nextBlock]]) {
+      button.querySelector('span').textContent = target ? target.label : '';
+      button.setAttribute('aria-label', target ? `${word}: ${target.label}` : word);
+      button.setAttribute('aria-disabled', String(!target));
+    }
+  }
+
+  function navStep(step) {
+    if (!layer || layer.kind !== 'screen' || layer.intro || ordering) return;
+    const list = screenList();
+    const target = list[navAt(list) + step];
+    if (!target) return;
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    layer = { ...layer, name: target.name, block: target.block };
+    body.dataset.screen = target.name;
+    paint();
+    window.scrollTo(0, 0);
+  }
+  navPrev.addEventListener('click', () => navStep(-1));
+  navNext.addEventListener('click', () => navStep(1));
+
   /* ---------- Łączenie z app.js ---------- */
 
-  document.addEventListener('editor-built', () => { bar(); paint(); decorateItems(); });
+  document.addEventListener('editor-built', () => {
+    paint(); // najpierw pokazuje otwarty blok, bo złożone pozycje mierzy się tylko na widocznym bloku
+    applyOrdering();
+    bar();
+    paint();
+    decorateItems();
+  });
   document.addEventListener('rendered', () => { mark(); fillSheet(); });
 
   // Okno zmieniło się z telefonu na komputer albo odwrotnie (np. obrót, zmiana szerokości).

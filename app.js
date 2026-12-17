@@ -45,7 +45,7 @@ const L = {
       cvCopy: 'Kopiuj', cvDelete: 'Usuń', look: 'Wygląd',
       // telefon (phone.js)
       style: 'Styl', add: 'Dodaj', more: 'Więcej', done: 'Gotowe', next: 'Dalej', language: 'Język', rodoTitle: 'RODO',
-      preview: 'Podgląd', close: 'Zamknij', moveItem: 'Przesuń pozycję', removeItem: 'Usuń pozycję', fitView: 'Dopasuj kartkę',
+      preview: 'Podgląd', close: 'Zamknij', moveItem: 'Przesuń pozycję', removeItem: 'Usuń pozycję', fitView: 'Dopasuj kartkę', reorder: 'Kolejność', prevBlock: 'Poprzedni blok', nextBlock: 'Następny blok',
       introTitle: 'Dane do Twojego CV', introText: 'Wszystko, co tu wpiszesz, pojawi się na Twoim CV: imię, stanowisko, kontakt i kilka zdań o Tobie. Po „Dalej” zobaczysz kartkę CV i dodasz kolejne bloki, np. doświadczenie.', deleteBlock: 'Usuń blok',
       hint: 'Dotknij bloku, aby go zmienić. Przytrzymaj blok, aby przenieść go w inne miejsce.', hintOk: 'Rozumiem',
       undo: 'Cofnij', removedBlock: 'Usunięto blok', removedItem: 'Usunięto pozycję',
@@ -96,7 +96,7 @@ const L = {
       color: 'Colour', myCvs: 'My CVs', fileName: 'Name in CV list',
       cvCopy: 'Duplicate', cvDelete: 'Delete', look: 'Design',
       style: 'Style', add: 'Add', more: 'More', done: 'Done', next: 'Next', language: 'Language', rodoTitle: 'GDPR',
-      preview: 'Preview', close: 'Close', moveItem: 'Move entry', removeItem: 'Delete entry', fitView: 'Fit card',
+      preview: 'Preview', close: 'Close', moveItem: 'Move entry', removeItem: 'Delete entry', fitView: 'Fit card', reorder: 'Order', prevBlock: 'Previous block', nextBlock: 'Next block',
       introTitle: 'Details for your CV', introText: 'Everything you enter here will appear on your CV: name, job title, contact details and a few words about you. After “Next” you will see the CV page and can add more sections, such as experience.', deleteBlock: 'Delete section',
       hint: 'Tap a section to edit it. Press and hold a section to move it.', hintOk: 'Got it',
       undo: 'Undo', removedBlock: 'Section deleted', removedItem: 'Entry deleted',
