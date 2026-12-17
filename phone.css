@@ -35,6 +35,8 @@
   /* Kartka: bloki w lekkich ramkach */
   #preview { padding: 8px 12px 12px; }
   #pages { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  /* Stara kartka rozpływa się nad nową po zmianie stylu lub koloru (motion.restyle w phone.js) */
+  .ghost { position: absolute; z-index: 2; width: 794px; transform-origin: top left; pointer-events: none; }
   #preview .page { cursor: default; }
   /* Ramek nie widać. Pojawiają się pod palcem, przy przenoszeniu i w pierwszej podpowiedzi. */
   .hit { position: absolute; z-index: 3; border: 4px solid transparent; border-radius: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color .15s, border-color .15s, box-shadow .15s; }
@@ -60,7 +62,7 @@
   .sheet-panel h2 { font-size: 17px; margin: 0 0 12px; }
   .sheet-panel h3 { margin: 18px 0 8px; font-size: 13px; font-weight: 600; color: #596273; }
   .sheet-panel .note { margin: -6px 0 12px; font-size: 14px; color: #596273; }
-  .sheet-panel button { padding: 12px 16px; border-radius: 999px; font-size: 15px; }
+  .sheet-panel button { padding: 12px 16px; border-radius: 999px; font-size: 15px; transition: background-color .2s, border-color .2s, color .2s, box-shadow .2s; }
   .sheet-panel .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .sheet-panel .swatches { display: grid; grid-template-columns: repeat(6, 42px); justify-content: space-between; gap: 14px 0; padding: 2px 2px 6px; }
   .sheet-panel .swatch { width: 42px; height: 42px; padding: 0; border-radius: 50%; }
@@ -107,6 +109,10 @@
   #editor input:not([type=checkbox]) { min-height: 42px; }
   #editor textarea { min-height: 112px; }
   .block-head :is(.up, .down, .remove) { display: none; } /* bloki przenosi się na kartce, usuwa przyciskiem na dole */
+  .block-head.fixed { display: none; } /* nazwa zwykłego bloku jest już w tytule ekranu i nie da się jej zmienić */
+  .block-head.fixed + .item { margin-top: 0; padding-top: 0; border-top: 0; } /* bez kreski nad pierwszym polem */
+  .block-head:not(.fixed) { flex-wrap: wrap; row-gap: 3px; margin-bottom: 4px; }
+  .block-head:not(.fixed)::before { content: attr(data-label); flex: 0 0 100%; font-size: 13px; color: #596273; } /* podpis nad nazwą własnego bloku */
   body[data-screen="block"] #editor > #block-delete { display: block; width: 100%; margin-top: 16px; padding: 14px; border: 0; border-radius: 999px; background: #fbd9df; color: #c01d38; font-size: 15px; font-weight: 600; }
   body[data-screen="block"] #editor > #block-delete:active { background: #f6c2cc; }
   .block-head button, .link-row button, .item-side button { width: 40px; height: 40px; }

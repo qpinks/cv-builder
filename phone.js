@@ -82,26 +82,63 @@
     enter({ kind: 'sheet', name });
     sheet.className = name;
     sheet.hidden = false;
+    delete panel.dataset.built; // nowy arkusz budujemy od zera
     fillSheet();
     panel.scrollTop = 0;
   }
+
+  // Kolory albo informacja, że szablon jest czarno-biały.
+  const colorArea = (cv, text) => MONO.includes(cv.template)
+    ? el('p', { className: 'note', textContent: text.bwOnly })
+    : el('div', { className: 'swatches' }, ...colorButtons(cv));
 
   function fillSheet() {
     if (layer?.kind !== 'sheet') return;
     const cv = current();
     const text = t();
+    // Styl zostaje na miejscu i zmienia tylko to, co się zmieniło, dzięki temu panel nie skacze.
+    if (layer.name === 'style' && panel.dataset.built === 'style' && panel.dataset.lang === cv.lang) {
+      patchStyle(cv, text);
+      return;
+    }
     const parts = {
-      style: () => [heading(text.ui.style), el('div', { className: 'grid' }, ...templateButtons(cv, text)),
-        el('h3', { textContent: text.ui.color }),
-        MONO.includes(cv.template)
-          ? el('p', { className: 'note', textContent: text.bwOnly })
-          : el('div', { className: 'swatches' }, ...colorButtons(cv))],
+      style: () => {
+        const slot = el('div', { className: 'color-slot' }, colorArea(cv, text));
+        slot.dataset.mono = MONO.includes(cv.template) ? '1' : '0';
+        return [heading(text.ui.style), el('div', { className: 'grid' }, ...templateButtons(cv, text)),
+          el('h3', { textContent: text.ui.color }), slot];
+      },
       add: () => addSheet(cv, text),
       menu: () => menuSheet(cv, text),
       stubs: () => stubSheet(cv, text)
     };
     panel.replaceChildren(...[el('div', { className: 'grip' }), ...parts[layer.name]()].filter(Boolean));
+    panel.dataset.built = layer.name;
+    panel.dataset.lang = cv.lang;
     panel.setAttribute('aria-label', panel.querySelector('h2')?.textContent || text.ui.more);
+  }
+
+  // Wybór szablonu i koloru przełącza się na miejscu (przyciski mogą płynnie zmieniać barwę),
+  // a przy przejściu między kolorowym i czarno-białym szablonem panel płynnie zmienia wysokość.
+  function patchStyle(cv, text) {
+    const mono = MONO.includes(cv.template);
+    const before = panel.offsetHeight;
+    [...panel.querySelectorAll('.grid button')].forEach((b, i) => b.classList.toggle('on', TEMPLATES[i] === cv.template));
+    const slot = panel.querySelector('.color-slot');
+    if ((slot.dataset.mono === '1') === mono) {
+      [...slot.querySelectorAll('.swatch')].forEach((b, i) => b.classList.toggle('on', COLORS[i] === cv.color));
+      return;
+    }
+    slot.dataset.mono = mono ? '1' : '0';
+    slot.replaceChildren(colorArea(cv, text));
+    if (CALM.matches) return;
+    slot.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
+    const after = panel.offsetHeight;
+    if (after === before) return;
+    const settle = () => { panel.style.overflow = ''; };
+    panel.style.overflow = 'hidden';
+    panel.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: 260, easing: 'cubic-bezier(.2,.8,.3,1)' })
+      .finished.then(settle, settle);
   }
 
   const heading = (textContent) => el('h2', { textContent });
@@ -241,6 +278,24 @@
   }
 
   const CALM = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  // Zmiana szablonu lub koloru: stara kartka rozpływa się nad nową zamiast podmieniać się skokiem.
+  // Na komputerze motion.restyle zostaje domyślne (zmiana natychmiastowa).
+  motion.restyle = (apply) => {
+    if (!PHONE.matches || CALM.matches) { apply(); return; }
+    const ghost = pages.cloneNode(true);
+    ghost.removeAttribute('id');
+    ghost.className = 'ghost';
+    ghost.inert = true;
+    ghost.setAttribute('aria-hidden', 'true');
+    for (const hit of ghost.querySelectorAll('.hit')) hit.remove();
+    Object.assign(ghost.style, { top: `${pages.offsetTop}px`, left: `${pages.offsetLeft}px` });
+    apply();
+    pages.after(ghost);
+    const gone = () => ghost.remove();
+    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 340, easing: 'ease-out', fill: 'forwards' }).finished.then(gone, gone);
+  };
+
   function relayout() {
     const before = new Map([...keyed()].map(([key, node]) => [key, node.getBoundingClientRect()]));
     render();
@@ -317,6 +372,9 @@
     const block = current().blocks.find((b) => b.id === id);
     if (!block) return;
     drag = { id, area, pointer, x, y, start: current().blocks.map((b) => b.id) };
+    // Kartka przerysowuje się przy każdym przestawieniu i usuwa element, którego dotknął palec.
+    // Wskaźnik przypinamy więc do kartki, która zostaje na miejscu.
+    try { pages.setPointerCapture(pointer); } catch (e) { /* wskaźnik już się skończył */ }
     if (navigator.vibrate) navigator.vibrate(12);
     for (const hit of hitsOf(id)) hit.classList.add('lifted');
     $('drag-chip').textContent = block.title.trim() || t().types[block.type].label;
@@ -406,7 +464,22 @@
     cancelPress();
   });
   // Gdy blok jest w ręku, palec nie przewija strony (przewija ją edgeScroll).
-  pages.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });
+  // Dotyk do końca „należy” do elementu, którego palec dotknął na początku, także gdy kartka go przerysuje
+  // i usunie: wtedy ruchy palca nie docierają już do kartki. Dlatego blokadę wieszamy i na kartce,
+  // i na tym elemencie (kartka musi ją mieć od początku, żeby przeglądarka wiedziała, że może być potrzebna).
+  const guard = (e) => { if (drag && e.cancelable) e.preventDefault(); };
+  pages.addEventListener('touchmove', guard, { passive: false });
+  pages.addEventListener('touchstart', (e) => {
+    const target = e.target;
+    const release = () => {
+      target.removeEventListener('touchmove', guard);
+      target.removeEventListener('touchend', release);
+      target.removeEventListener('touchcancel', release);
+    };
+    target.addEventListener('touchmove', guard, { passive: false });
+    target.addEventListener('touchend', release);
+    target.addEventListener('touchcancel', release);
+  }, { passive: true });
   pages.addEventListener('contextmenu', (e) => { if (PHONE.matches) e.preventDefault(); });
 
   /* ---------- Dolne przyciski (Styl, +, PDF) i menu ⋯ ---------- */

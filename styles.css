@@ -22,6 +22,7 @@ button.primary { width: 100%; margin-top: 14px; padding: 11px; font-size: 15px; 
 .swatch.on { box-shadow: 0 0 0 3px #1d2430; }
 .block-head { display: flex; gap: 4px; align-items: center; margin-bottom: 8px; }
 .block-head input { flex: 1; margin: 0 !important; font-weight: 600 !important; }
+.block-head .block-name { flex: 1; min-width: 0; padding: 0 4px; font-size: 14px; font-weight: 600; color: #1d2430; overflow-wrap: anywhere; }
 .item { display: flex; gap: 8px; border-top: 1px dashed #dde2e9; padding-top: 10px; margin-top: 6px; }
 .item-fields { flex: 1; min-width: 0; }
 .item-side { flex: none; display: flex; flex-direction: column; gap: 6px; padding-top: 20px; }

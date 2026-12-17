@@ -312,12 +312,16 @@ const langButtons = (cv) => Object.entries(LANGS).map(([id, label]) =>
 const rodoButtons = (cv, text) => [[false, text.rodoAfter], [true, text.rodoBottom]].map(([bottom, label]) =>
   button(label, () => { cv.rodoBottom = bottom; structural(); }, { className: bottom === cv.rodoBottom ? 'on' : '' }));
 
+// Zmiana szablonu i koloru idzie przez motion.restyle: telefon (phone.js) robi z niej płynne przejście,
+// na komputerze zmiana jest natychmiastowa.
+const motion = { restyle: (apply) => apply() };
+
 const templateButtons = (cv, text) => TEMPLATES.map((id) =>
-  button(text.templates[id], () => { cv.template = id; structural(); }, { className: id === cv.template ? 'on' : '' }));
+  button(text.templates[id], () => motion.restyle(() => { cv.template = id; structural(); }), { className: id === cv.template ? 'on' : '' }));
 
 function colorButtons(cv, picked = () => {}) {
   return COLORS.map((color) => {
-    const b = button('', () => { cv.color = color; picked(); structural(); }, { className: 'swatch' + (color === cv.color ? ' on' : ''), title: color });
+    const b = button('', () => motion.restyle(() => { cv.color = color; picked(); structural(); }), { className: 'swatch' + (color === cv.color ? ' on' : ''), title: color });
     b.style.background = color;
     return b;
   });
@@ -403,8 +407,16 @@ function buildEditor() {
     }));
 
   $('blocks').replaceChildren(...cv.blocks.map((block, bi) => {
-    const title = el('input', { value: block.title, maxLength: 40, ariaLabel: text.blockName });
-    title.addEventListener('input', () => { block.title = title.value; changed(); });
+    // Nagłówek zwykłego bloku wynika z jego rodzaju (i języka), więc nie da się go zmienić.
+    // Własną nazwę wpisuje się tylko we „Własnym bloku”. Zapisane wcześniej nazwy zostają, jakie były.
+    const custom = block.type === 'custom';
+    let title;
+    if (custom) {
+      title = el('input', { value: block.title, maxLength: 40, ariaLabel: text.blockName, placeholder: text.blockName });
+      title.addEventListener('input', () => { block.title = title.value; changed(); });
+    } else {
+      title = el('strong', { className: 'block-name', textContent: block.title.trim() || text.types[block.type].label });
+    }
     const items = block.items.map((item, ii) => {
       const fields = TYPES[block.type].fields.map((f) => field(item, f, fieldLabel(cv.lang, block.type, f[0])));
       const [up, down, remove] = controls(block.items, ii, text.confirmItem);
@@ -412,8 +424,10 @@ function buildEditor() {
       const side = block.items.length > 1 && el('div', { className: 'item-side' }, ...[remove, up, down].filter((b) => !b.disabled));
       return el('div', { className: 'item' }, el('div', { className: 'item-fields' }, ...fields), side);
     });
+    const head = el('div', { className: custom ? 'block-head' : 'block-head fixed' }, title, ...controls(cv.blocks, bi, text.confirmBlock));
+    head.dataset.label = text.blockName; // telefon pokazuje to nad polem nazwy własnego bloku
     const node = el('div', { className: 'block' },
-      el('div', { className: 'block-head' }, title, ...controls(cv.blocks, bi, text.confirmBlock)),
+      head,
       ...items,
       button(text.addItem, () => { block.items.push(stubItem(block.type, cv.lang)); structural(); }));
     node.dataset.block = block.id; // telefon pokazuje formularz jednego bloku
