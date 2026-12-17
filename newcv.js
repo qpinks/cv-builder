@@ -163,21 +163,32 @@ function openNewCV() {
   else stepSave();
 }
 
-// Krok 1: zapisać obecne CV pod nazwą, zanim zostanie zastąpione.
+// Krok 1: samo pytanie. Pole z nazwą pojawia się dopiero po „Tak”.
 function stepSave() {
   const text = t().ui;
-  const name = el('input', { maxLength: 60, autocomplete: 'off', placeholder: versionName(current()) });
-  const next = () => stepType(true);
   newForm.replaceChildren(
+    el('div', { className: 'dlg-top' }, backButton(text.cancel, closeWizard)),
     el('h2', { textContent: text.newCv }),
     el('p', { className: 'note', textContent: text.saveCurrentQ }),
-    el('label', {}, el('span', { textContent: text.versionName }), name),
-    el('div', { className: 'dlg-actions stack' },
-      main(text.saveAndNext, () => { saveCopy(name.value.trim() || name.placeholder); next(); }),
-      plain(text.dontSave, next),
-      plain(text.cancel, closeWizard)));
+    el('div', { className: 'dlg-actions split' },
+      plain(text.dontSave, () => stepType(true)),
+      main(text.saveYes, stepName)));
   if (newScreen.open) newScreen.close();
   if (!newDialog.open) newDialog.showModal();
+}
+
+// Krok 1b: nazwa zapisywanej wersji (po „Tak”).
+function stepName() {
+  const text = t().ui;
+  const name = el('input', { maxLength: 60, autocomplete: 'off', placeholder: versionName(current()) });
+  const save = () => { saveCopy(name.value.trim() || name.placeholder); stepType(true); };
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+  newForm.replaceChildren(
+    el('div', { className: 'dlg-top' }, backButton(text.back, stepSave)),
+    el('h2', { textContent: text.saveVersion }),
+    el('label', {}, el('span', { textContent: text.versionName }), name),
+    el('div', { className: 'dlg-actions split' }, main(text.confirmSave, save)));
+  name.focus();
 }
 
 // Pełna strona: pasek z przyciskiem wstecz, treść na środku i (w kroku 3) przycisk na dole.

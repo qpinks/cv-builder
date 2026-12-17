@@ -46,7 +46,7 @@ const L = {
       // telefon (phone.js)
       style: 'Styl', add: 'Dodaj', more: 'Więcej', done: 'Gotowe', next: 'Dalej', language: 'Język', rodoTitle: 'RODO',
       preview: 'Podgląd', close: 'Zamknij', moveItem: 'Przesuń pozycję', removeItem: 'Usuń pozycję', fitView: 'Dopasuj kartkę', reorder: 'Kolejność', reorderHint: 'Przeciągnij ⠿, aby zmienić kolejność pozycji',
-      backToCv: 'CV', newCv: 'Nowe CV', saveCurrentQ: 'Zapisać obecne CV, zanim zaczniesz nowe?', saveAndNext: 'Zapisz i dalej', dontSave: 'Nie zapisuj',
+      backToCv: 'CV', newCv: 'Nowe CV', saveCurrentQ: 'Zapisać obecne CV, zanim zaczniesz nowe?', saveYes: 'Tak, zapisz', dontSave: 'Nie zapisuj',
       newType: 'Jakie CV zaczynasz?', typeBlank: 'Czysty', typeBlankText: 'Tylko imię i dane kontaktowe. Bloki dodajesz sam.',
       typeTemplate: 'Szablonowy', typeTemplateText: 'Typowe bloki z tekstami przykładowymi: doświadczenie, wykształcenie, umiejętności, języki.',
       pickStyle: 'Wybierz styl', createCv: 'Utwórz CV', back: 'Wstecz',
@@ -102,7 +102,7 @@ const L = {
       cvCopy: 'Duplicate', cvDelete: 'Delete', look: 'Design',
       style: 'Style', add: 'Add', more: 'More', done: 'Done', next: 'Next', language: 'Language', rodoTitle: 'GDPR',
       preview: 'Preview', close: 'Close', moveItem: 'Move entry', removeItem: 'Delete entry', fitView: 'Fit card', reorder: 'Order', reorderHint: 'Drag ⠿ to change the order of entries',
-      backToCv: 'CV', newCv: 'New CV', saveCurrentQ: 'Save the current CV before starting a new one?', saveAndNext: 'Save and continue', dontSave: 'Don\'t save',
+      backToCv: 'CV', newCv: 'New CV', saveCurrentQ: 'Save the current CV before starting a new one?', saveYes: 'Yes, save', dontSave: 'Don\'t save',
       newType: 'What are you starting?', typeBlank: 'Blank', typeBlankText: 'Just your name and contact details. You add the sections yourself.',
       typeTemplate: 'From template', typeTemplateText: 'Typical sections with sample text: experience, education, skills, languages.',
       pickStyle: 'Choose a style', createCv: 'Create CV', back: 'Back',
