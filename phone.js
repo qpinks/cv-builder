@@ -766,6 +766,12 @@
   let vMotion = 0; // klatka animacji: rozpęd albo płynne przybliżenie
   let vLastTap = null;
   let vToken = 0;
+  let vZoomAnim = false; // trwa płynne przybliżenie po podwójnym dotknięciu
+  const FLAT_MS = 220; // tyle trwa wygaszanie przechyłu i blasku, zanim kartka zacznie się powiększać
+  const CATCH_MS = 160; // potem powiększenie dogania palce
+  const CLOSE_AT = 0.8; // zsunięcie palców poniżej tej części gestu zamyka Podgląd
+  const PULL_FROM = 12; // martwa strefa, zanim kartka zacznie iść za palcem w dół
+  const PULL_CLOSE = 120; // o tyle trzeba pociągnąć kartkę w dół, żeby Podgląd się zamknął
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const gap = (ts) => Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY);
   const middle = (ts) => ({ x: (ts[0].clientX + ts[1].clientX) / 2, y: (ts[0].clientY + ts[1].clientY) / 2 });
@@ -800,6 +806,7 @@
       return copy;
     }));
     Object.assign(vPages.style, { left: `${VX}px`, top: `${VTOP}px` });
+    vReset();
     vToken += 1;
     viewer.hidden = false;
     viewerOpen = true;
@@ -819,22 +826,64 @@
     stopMotion();
     stopTilt();
     const token = ++vToken;
-    const done = () => { if (token === vToken) { viewer.hidden = true; vPages.replaceChildren(); } };
+    const done = () => { if (token === vToken) { viewer.hidden = true; vPages.replaceChildren(); vReset(); } };
     if (CALM.matches) { done(); return; }
-    viewer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in' }).finished.then(done, done);
+    viewer.animate([{ opacity: viewer.style.opacity || 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in' }).finished.then(done, done);
+  }
+
+  // Po pociągnięciu i zsunięciu palców Podgląd jest przyciemniony i przesunięty; przy kolejnym otwarciu ma być czysty.
+  function vReset() {
+    viewer.style.opacity = '';
+    viewer.style.removeProperty('--dim');
+    viewer.classList.remove('settling');
+    vScroll.style.transform = '';
   }
 
   function stopMotion() {
     if (vMotion) cancelAnimationFrame(vMotion);
     vMotion = 0;
+    vZoomAnim = false;
   }
 
-  const vPan = (t) => { vGesture = { mode: 'pan', x0: t.clientX, y0: t.clientY, sl: vScroll.scrollLeft, st: vScroll.scrollTop,
-    last: { x: t.clientX, y: t.clientY, at: performance.now() }, vx: 0, vy: 0, moved: false, since: performance.now() }; };
+  // top: palec zaczął na samej górze kartki w powiększeniu 1, więc pociągnięcie w dół zamyka Podgląd.
+  const vPan = (t, top = vZoom < 1.05 && vScroll.scrollTop <= 1) => { vGesture = { mode: 'pan', x0: t.clientX, y0: t.clientY, sl: vScroll.scrollLeft, st: vScroll.scrollTop,
+    last: { x: t.clientX, y: t.clientY, at: performance.now() }, vx: 0, vy: 0, moved: false, since: performance.now(), top, pull: 0 }; };
 
   function vPinch(ts) {
     const m = middle(ts);
-    vGesture = { mode: 'pinch', d0: Math.max(1, gap(ts)), z0: vZoom, p: vPoint(m.x, m.y), moved: true };
+    vGesture = { mode: 'pinch', d0: Math.max(1, gap(ts)), z0: vZoom, raw: vZoom, p: vPoint(m.x, m.y), m, moved: true };
+  }
+
+  // Przy powiększeniu 1 kartka najpierw się prostuje (tilt.gate rośnie od 0 do 1), a dopiero potem powiększenie dogania palce.
+  function vPinchApply(g) {
+    const gate = tilt ? 1 - (1 - tilt.gate) ** 3 : 1;
+    vSet(1 + (g.raw - 1) * gate, g.p, g.m.x, g.m.y);
+  }
+
+  // Zsuwanie palców poniżej początkowego rozmiaru przyciemnia Podgląd: widać, że puszczenie albo dalszy ruch go zamknie.
+  function vDim(raw) {
+    viewer.style.opacity = raw < 1 ? String(clamp(0.45 + 0.55 * (raw - CLOSE_AT) / (1 - CLOSE_AT), 0.45, 1)) : '';
+  }
+
+  function vUndim() {
+    const from = viewer.style.opacity;
+    if (!from) return;
+    viewer.style.opacity = '';
+    if (!CALM.matches) viewer.animate([{ opacity: from }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+  }
+
+  // Kartka idzie za palcem w dół, tło jaśnieje.
+  function vPull(px) {
+    vScroll.style.transform = px ? `translateY(${px.toFixed(1)}px)` : '';
+    viewer.style.setProperty('--dim', String(1 - clamp(px / 420, 0, 0.75)));
+  }
+
+  function vPullBack(px) {
+    vPull(0);
+    if (CALM.matches) return;
+    vScroll.animate([{ transform: `translateY(${px}px)` }, { transform: 'translateY(0)' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    viewer.classList.add('settling');
+    setTimeout(() => viewer.classList.remove('settling'), 240);
   }
 
   function vStart(e) {
@@ -848,14 +897,21 @@
     if (!g) return;
     const ts = e.touches;
     if (g.mode === 'pinch' && ts.length >= 2) {
-      const m = middle(ts);
-      vSet(g.z0 * gap(ts) / g.d0, g.p, m.x, m.y);
+      g.m = middle(ts);
+      g.raw = g.z0 * gap(ts) / g.d0;
+      if (g.raw < CLOSE_AT) { vGesture = null; leave(); return; } // palce zsunięte poniżej rozmiaru 1: wracamy do formularza
+      vDim(g.raw);
+      vPinchApply(g);
     } else if (g.mode === 'pan' && ts.length === 1) {
       const t = ts[0];
       const now = performance.now();
       if (!g.moved && Math.hypot(t.clientX - g.x0, t.clientY - g.y0) > 8) g.moved = true;
       vScroll.scrollLeft = g.sl - (t.clientX - g.x0);
       vScroll.scrollTop = g.st - (t.clientY - g.y0);
+      if (g.top) {
+        const pull = Math.max(0, t.clientY - g.y0 - PULL_FROM);
+        if (pull !== g.pull) { g.pull = pull; vPull(pull); }
+      }
       const dt = Math.max(1, now - g.last.at);
       g.vx = 0.7 * (-(t.clientX - g.last.x) / dt) + 0.3 * g.vx;
       g.vy = 0.7 * (-(t.clientY - g.last.y) / dt) + 0.3 * g.vy;
@@ -870,7 +926,8 @@
     if (g.mode === 'pinch') {
       if (left >= 2) return vPinch(e.touches);
       vGesture = null;
-      if (left === 1) { vPan(e.touches[0]); vGesture.moved = true; } // jeden palec został: dalej przesuwa
+      vUndim();
+      if (left === 1) { vPan(e.touches[0], false); vGesture.moved = true; } // jeden palec został: dalej przesuwa
       else if (vZoom < 1.03) vZoomTo(1, vScroll.clientWidth / 2, vScroll.clientHeight / 2);
       return;
     }
@@ -878,6 +935,12 @@
     vGesture = null;
     const t = e.changedTouches[0];
     const now = performance.now();
+    if (g.pull) {
+      const flick = now - g.last.at < 90 && g.vy < -0.9; // szybkie machnięcie w dół też zamyka
+      if (g.pull > PULL_CLOSE || (g.pull > 40 && flick)) leave();
+      else vPullBack(g.pull);
+      return;
+    }
     if (!g.moved && now - g.since < 280) { vTap(t); return; }
     if (now - g.last.at < 90) vFling(g.vx, g.vy);
   }
@@ -897,12 +960,15 @@
     stopMotion();
     const from = vZoom;
     const p = vPoint(x, y);
-    const start = performance.now();
+    const wait = tilt && tilt.flat < 1 ? FLAT_MS * (1 - tilt.flat) : 0; // najpierw kartka się prostuje, potem rośnie
+    const start = performance.now() + wait;
     const ms = CALM.matches ? 0 : 240;
+    vZoomAnim = true;
     const step = (now) => {
-      const k = ms ? Math.min(1, (now - start) / ms) : 1;
-      vSet(from + (target - from) * (1 - (1 - k) ** 3), p, x, y);
+      const k = ms ? clamp((now - start) / ms, 0, 1) : 1;
+      if (k > 0) vSet(from + (target - from) * (1 - (1 - k) ** 3), p, x, y);
       vMotion = k < 1 ? requestAnimationFrame(step) : 0;
+      if (k >= 1) vZoomAnim = false;
     };
     vMotion = requestAnimationFrame(step);
   }
@@ -977,7 +1043,8 @@
 
   function startTilt() {
     if (CALM.matches || !('DeviceOrientationEvent' in window)) return;
-    tilt = { ref: null, db: 0, dg: 0, x: 0, y: 0, gx: 50, gy: 50, then: performance.now(), frame: 0 };
+    // flat: jak bardzo kartka jest już płaska (0 = przechylona, 1 = płaska); gate: jak bardzo powiększenie dogania palce
+    tilt = { ref: null, db: 0, dg: 0, x: 0, y: 0, gx: 50, gy: 50, then: performance.now(), frame: 0, flat: 1, gate: 1, glare: false, plain: true };
     window.addEventListener('deviceorientation', onTilt);
     tilt.frame = requestAnimationFrame(tiltStep);
   }
@@ -1012,19 +1079,33 @@
     const t = tilt;
     t.frame = requestAnimationFrame(tiltStep);
     if (!t.ref) { t.then = now; return; } // brak czujnika (np. komputer): nic nie robimy
-    // Powiększona kartka się nie przechyla; przy powiększeniu 1 przechył jest pełny.
-    const calm = clamp(1 - (vZoom - 1) / 0.5, 0, 1);
-    const k = 1 - Math.exp(-Math.max(0, now - t.then) / 90);
+    const dt = clamp(now - t.then, 0, 100);
     t.then = now;
-    const next = [t.x + (-t.db * TILT * calm - t.x) * k, t.y + (-t.dg * TILT * calm - t.y) * k,
-      t.gx + (50 - t.dg * 45 * calm - t.gx) * k, t.gy + (50 + t.db * 45 * calm - t.gy) * k];
-    const still = [t.x, t.y, t.gx, t.gy].every((v, i) => Math.abs(v - next[i]) < 0.004) && t.drawn === (calm > 0.02);
+    // Przechył i blask są tylko wtedy, gdy kartka stoi spokojnie w powiększeniu 1. Przechylona kartka, którą się
+    // powiększa, rozsypuje się na kafelki. Dlatego na początku powiększania najpierw gasną blask i przechył,
+    // a dopiero potem powiększenie dogania palce.
+    const free = vZoom < 1.02 && vGesture?.mode !== 'pinch' && !vZoomAnim;
+    if (free) {
+      t.flat = 0;
+      t.gate = 0;
+    } else {
+      t.flat = Math.min(1, t.flat + dt / FLAT_MS);
+      t.gate = t.flat >= 1 ? Math.min(1, t.gate + dt / CATCH_MS) : 0;
+      if (vGesture?.mode === 'pinch' && t.gate < 1 && vGesture.m) vPinchApply(vGesture); // palce stoją, a powiększenie nadal dogania
+    }
+    const cur = [t.x, t.y, t.gx, t.gy];
+    const target = free ? [-t.db * TILT, -t.dg * TILT, 50 - t.dg * 45, 50 + t.db * 45] : [0, 0, 50, 50];
+    const k = 1 - Math.exp(-dt / (free ? 90 : 55));
+    const plain = !free && t.flat >= 1; // kartka znowu całkiem płaska: warstwa 3D nie jest już potrzebna
+    const next = plain ? [0, 0, 50, 50] : cur.map((v, i) => v + (target[i] - v) * k);
+    const same = next.every((v, i) => Math.abs(v - cur[i]) < 0.004) && t.glare === free && t.plain === plain;
     [t.x, t.y, t.gx, t.gy] = next;
-    if (still) return;
-    t.drawn = calm > 0.02;
+    t.glare = free;
+    t.plain = plain;
+    if (same) return;
     for (const page of vPages.children) {
-      page.classList.toggle('tilt', t.drawn);
-      page.style.transform = t.drawn ? `perspective(1800px) rotateX(${t.x.toFixed(3)}deg) rotateY(${t.y.toFixed(3)}deg)` : '';
+      page.classList.toggle('tilt', free);
+      page.style.transform = plain ? '' : `perspective(1800px) rotateX(${t.x.toFixed(3)}deg) rotateY(${t.y.toFixed(3)}deg)`;
       page.style.setProperty('--gx', `${t.gx.toFixed(1)}%`);
       page.style.setProperty('--gy', `${t.gy.toFixed(1)}%`);
     }
