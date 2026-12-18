@@ -1,6 +1,15 @@
 /* ---------- Edytor ---------- */
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { height: 100%; }
+:root {
+  /* Zaznaczone przyciski: matowe szkło, prawie przezroczysty błękit z cienką ramką (kolor samej kartki CV jest osobno, w --accent) */
+  --sel-bg: rgba(120, 180, 240, .16);
+  --sel-line: rgba(96, 160, 228, .5);
+  --sel-ring: #8fbdec;
+  --sel-ink: #1b4a80;
+  --sel-glow: inset 0 1px 0 rgba(255, 255, 255, .7);
+  --sel-blur: blur(10px) saturate(1.4);
+}
 body { display: flex; font: 14px/1.45 -apple-system, "Segoe UI", Arial, sans-serif; color: #1d2430; background: #eef1f5; }
 #editor { width: 420px; flex: none; overflow-y: auto; padding: 18px; background: #fff; border-right: 1px solid #dde2e9; }
 #editor h1 { font-size: 20px; }
@@ -16,8 +25,8 @@ textarea { resize: none; overflow: hidden; min-height: 74px; } /* rośnie razem 
 button { font: inherit; font-size: 13px; padding: 6px 11px; border: 1px solid #c9d0da; border-radius: 7px; background: #f7f8fa; cursor: pointer; }
 button:hover { background: #eceff4; }
 button:disabled { opacity: .35; cursor: default; }
-button.on { border-color: #14365c; background: #14365c; color: #fff; }
-button.primary { width: 100%; margin-top: 14px; padding: 11px; font-size: 15px; background: #14365c; border-color: #14365c; color: #fff; }
+button.on, button.on:hover { background: var(--sel-bg); border-color: var(--sel-line); color: var(--sel-ink); box-shadow: var(--sel-glow); backdrop-filter: var(--sel-blur); -webkit-backdrop-filter: var(--sel-blur); }
+button.primary, button.primary:hover { width: 100%; margin-top: 14px; padding: 11px; font-size: 15px; font-weight: 600; background: var(--sel-bg); border-color: var(--sel-line); color: var(--sel-ink); box-shadow: var(--sel-glow); backdrop-filter: var(--sel-blur); -webkit-backdrop-filter: var(--sel-blur); }
 .swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #c9d0da; }
 .swatch.on { box-shadow: 0 0 0 3px var(--swatch-gap, #fff), 0 0 0 5px #1d2430; } /* przerwa ma kolor tła, na którym leżą kółka */
 .block-head { display: flex; gap: 4px; align-items: center; margin-bottom: 8px; }
@@ -42,8 +51,13 @@ button.primary { width: 100%; margin-top: 14px; padding: 11px; font-size: 15px; 
 .cols { position: relative; flex: 1; min-height: 0; display: flex; }
 .col { overflow: hidden; min-width: 0; }
 .col.main { flex: 1; padding: 46px 48px; }
-.col.side { width: 250px; flex: none; padding: 46px 26px; }
-.bg { position: absolute; top: 0; bottom: 0; width: 250px; }
+.col.side { width: var(--side-w, 250px); flex: none; padding: 46px 26px; overflow-wrap: anywhere; }
+.bg { position: absolute; top: 0; bottom: 0; width: var(--side-w, 250px); }
+/* Tło w szablonach z nagłówkiem leży w .cols; kolumny muszą być nad nim */
+.cols > .bg ~ .col { position: relative; z-index: 1; }
+.v-side-left .col.side { order: -1; }
+.v-side-left .bg { left: 0; }
+.v-side-right .bg { right: 0; }
 header { flex: none; position: relative; padding: 46px 48px 0; }
 header + .cols .col.main { padding-top: 6px; }
 
@@ -61,35 +75,91 @@ h3 { font-size: 13.5px; margin-top: 10px; color: #111722; }
 .contact { margin-bottom: 6px; }
 .rodo { font-size: 9px; line-height: 1.4; color: #7b8391; margin-top: 26px; }
 
-/* 1. Granat: ciemny panel po lewej */
-.tpl-granat .col.side { order: -1; color: #eaf0f7; }
-.tpl-granat .bg { left: 0; background: var(--accent); }
+/* Każdy szablon ma własne warianty (VARIANTS w app.js): kartka dostaje klasy v-klucz-wartość, a każdy szablon
+   opisuje je po swojemu, w swoim stylu. */
+
+/* 1. Panel: ciemna kolumna, imię w treści albo na górze kolumny */
+.tpl-granat .bg { background: var(--accent); }
+.tpl-granat .col.side { color: #eaf0f7; }
 .tpl-granat .side h2.sec { color: #fff; border-color: rgba(255,255,255,.35); }
 .tpl-granat .side h3 { color: #fff; }
 .tpl-granat .side .meta { color: #c3d0e0; }
+.tpl-granat.v-width-narrow { --side-w: 205px; }
+.tpl-granat.v-width-wide { --side-w: 295px; }
+.tpl-granat .side .name { font-size: 26px; line-height: 1.15; color: #fff; }
+.tpl-granat .side .role { margin: 6px 0 22px; font-size: 13px; color: #c3d0e0; }
 
-/* 2. Duet: jasny panel po prawej */
-.tpl-duet .bg { right: 0; background: #f1f3f7; }
-.tpl-duet .name { color: #111722; }
-.tpl-duet .role { color: var(--accent); }
+/* 2. Duet: jasny panel; szary albo biały z cienką linią, z akcentem w kolorze */
+.tpl-duet .bg { background: #f1f3f7; }
+.tpl-duet .col.main .name { color: #111722; }
+.tpl-duet .col.main .role { color: var(--accent); }
+.tpl-duet.v-panel-outline .bg { background: transparent; }
+.tpl-duet.v-panel-outline.v-side-right .bg { border-left: 1px solid #d5dbe4; }
+.tpl-duet.v-panel-outline.v-side-left .bg { border-right: 1px solid #d5dbe4; }
+.tpl-duet.v-accent-edge.v-side-right .bg { border-left: 4px solid var(--accent); }
+.tpl-duet.v-accent-edge.v-side-left .bg { border-right: 4px solid var(--accent); }
+.tpl-duet.v-accent-top { border-top: 14px solid var(--accent); }
 
-/* 3. Klasyk: jedna kolumna, szeryfy */
-.tpl-klasyk { font-family: Georgia, "Times New Roman", serif; }
-.tpl-klasyk header { text-align: center; }
-.tpl-klasyk .contacts { justify-content: center; padding-bottom: 14px; border-bottom: 2px solid var(--accent); }
+/* 3. Klasyk: szeryfy, linia pod nagłówkiem, lekka kolumna z cienką kreską zamiast tła */
+.tpl-klasyk { font-family: Georgia, "Times New Roman", serif; --side-w: 215px; }
+.tpl-klasyk header { margin: 0 48px; padding: 46px 0 14px; text-align: center; border-bottom: 2px solid var(--accent); }
+.tpl-klasyk .contacts { justify-content: center; }
 .tpl-klasyk h2.sec { text-align: center; }
+.tpl-klasyk.v-align-flush header { text-align: left; }
+.tpl-klasyk.v-align-flush .contacts { justify-content: flex-start; }
+.tpl-klasyk.v-align-flush h2.sec, .tpl-klasyk.has-side h2.sec { text-align: left; }
+.tpl-klasyk .bg { background: transparent; }
+.tpl-klasyk.v-side-right .bg { border-left: 1px solid #cfd5de; }
+.tpl-klasyk.v-side-left .bg { border-right: 1px solid #cfd5de; }
+.tpl-klasyk.has-side header + .cols .col.side { padding: 6px 26px 46px; }
+.tpl-klasyk.v-side-right .col.main { padding-left: 48px; padding-right: 30px; }
+.tpl-klasyk.v-side-left .col.main { padding-left: 30px; padding-right: 48px; }
 
-/* 4. Pasek: kolorowy nagłówek */
+/* 4. Pasek: kolorowy nagłówek (z lewej albo po środku, kontakty w rzędzie albo w kolumnie po prawej); kolumna jasna pod nim */
+.tpl-pasek { --side-w: 225px; }
 .tpl-pasek header { background: var(--accent); color: #fff; padding: 40px 48px 32px; }
 .tpl-pasek header .name, .tpl-pasek header .role, .tpl-pasek header .contacts { color: #fff; }
 .tpl-pasek header + .cols .col.main { padding-top: 30px; }
+.tpl-pasek.v-align-centered header { text-align: center; }
+.tpl-pasek.v-align-centered .contacts { justify-content: center; }
+/* Kontakty w kolumnie: stała szerokość z cienką kreską z lewej, a imię zajmuje resztę, więc układ nie zależy od długości imienia */
+.tpl-pasek .head-grid > .contacts.stack { flex: none; box-sizing: border-box; width: 240px; flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: flex-start; row-gap: 6px; margin: 0; padding: 4px 0 4px 24px; border-left: 1px solid rgba(255, 255, 255, .4); text-align: left; overflow-wrap: anywhere; }
+.tpl-pasek .bg { background: #f1f3f7; }
+.tpl-pasek.has-side header + .cols .col.side { padding: 30px 24px 46px; }
 
-/* 5. Minimal: dużo światła, czytelny dla systemów ATS */
+/* 5. Minimal: dużo światła, czytelny dla systemów ATS; nagłówki na trzy sposoby, cienki pasek, kolumna bez tła */
+.tpl-minimal { --side-w: 225px; }
 .tpl-minimal .name { font-weight: 400; font-size: 38px; color: #111722; }
 .tpl-minimal .role { color: var(--accent); }
 .tpl-minimal h2.sec { border-bottom: 0; border-left: 4px solid var(--accent); padding: 0 0 0 10px; }
+.tpl-minimal.v-heads-underline h2.sec { border-left: 0; padding: 0 0 4px; border-bottom: 1.5px solid var(--accent); }
+.tpl-minimal.v-heads-plain h2.sec { border: 0; padding: 0; letter-spacing: 2.4px; }
+.tpl-minimal.v-strip-stripe { border-left: 12px solid var(--accent); }
 .tpl-minimal .col.main { padding-left: 62px; padding-right: 62px; }
 .tpl-minimal header { padding-left: 62px; padding-right: 62px; }
+.tpl-minimal .bg { background: transparent; }
+.tpl-minimal.has-side header { padding-bottom: 24px; }
+.tpl-minimal.has-side header + .cols .col.side { padding-top: 6px; padding-bottom: 46px; }
+.tpl-minimal.v-side-left .col.side { padding-left: 62px; padding-right: 8px; }
+.tpl-minimal.v-side-left .col.main { padding-left: 34px; }
+.tpl-minimal.v-side-right .col.side { padding-left: 8px; padding-right: 62px; }
+.tpl-minimal.v-side-right .col.main { padding-right: 34px; }
+
+/* Zdjęcie (photo.js) to canvas już przycięty do kształtu. W szablonach z kolumną (Panel, Duet) stoi na jej górze,
+   w pozostałych w nagłówku: tekst, zdjęcie i ewentualnie kolumna kontaktów w jednym wierszu. */
+.photo-wrap { display: flex; flex: none; }
+.photo-wrap canvas { display: block; }
+.col.side > .photo-wrap { justify-content: center; margin-bottom: 24px; }
+.head-grid { display: flex; align-items: center; gap: 24px; }
+.head-text { flex: 1; min-width: 0; }
+.tpl-minimal .head-grid { justify-content: space-between; }
+.tpl-klasyk.v-align-centered .head-grid { flex-direction: column; gap: 12px; }
+.tpl-klasyk.v-align-centered .head-grid > .photo-wrap { order: -1; }
+.tpl-klasyk.v-align-centered .head-text { flex: none; width: 100%; }
+.tpl-pasek .head-grid { gap: 26px; }
+.tpl-pasek.v-align-centered .head-grid { justify-content: center; }
+.tpl-pasek.v-align-centered .head-text { flex: none; }
+.tpl-pasek.v-align-centered .head-grid.stacked .head-text { flex: 1; }
 
 /* 6–7. ASCII: biała kartka, czarne znaki; ozdoby rysuje ascii.js */
 #colors[hidden] { display: none; }

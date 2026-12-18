@@ -37,7 +37,7 @@
   #screen-done { flex: none; padding: 10px 22px; border-radius: 999px; font-size: 15px; font-weight: 600; }
   /* Przycisk „Kolejność” w nagłówku: włącza i wyłącza tryb przestawiania pozycji */
   #screen-order:not([hidden]) { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 9px 14px; border: 1px solid #dde2e9; border-radius: 999px; background: #fff; color: #1d2430; font-size: 14px; font-weight: 600; }
-  #screen-order[aria-pressed="true"] { border-color: #14365c; background: #dbe6f4; color: #14365c; }
+  #screen-order[aria-pressed="true"] { background: var(--sel-bg); border-color: var(--sel-line); color: var(--sel-ink); box-shadow: var(--sel-glow); backdrop-filter: var(--sel-blur); -webkit-backdrop-filter: var(--sel-blur); }
   #screen-top.tabbed #screen-title { display: none; }
   #screen-top.tabbed #screen-order { margin-left: auto; }
   /* „‹ CV”: wraca na kartkę, niczego nie zatwierdza, bo zmiany zapisują się od razu */
@@ -48,7 +48,7 @@
   #screen-tabs:not([hidden]) { position: relative; flex: 0 0 calc(100% + 28px); display: flex; gap: 6px; margin: 0 -14px; padding: 2px 14px 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
   #screen-tabs::-webkit-scrollbar { display: none; }
   #screen-tabs button { flex: none; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 8px 14px; border: 1px solid #dde2e9; border-radius: 999px; background: #fff; color: #1d2430; font-size: 14px; font-weight: 600; }
-  #screen-tabs button[aria-selected="true"] { border-color: #14365c; background: #14365c; color: #fff; }
+  #screen-tabs button[aria-selected="true"] { background: var(--sel-bg); border-color: var(--sel-line); color: var(--sel-ink); box-shadow: var(--sel-glow); backdrop-filter: var(--sel-blur); -webkit-backdrop-filter: var(--sel-blur); }
 
   /* Kartka: bloki w lekkich ramkach */
   #preview { padding: 8px 12px 12px; }
@@ -69,7 +69,7 @@
   #phone-bar { position: fixed; z-index: 7; left: 50%; bottom: 10px; transform: translateX(-50%); width: min(420px, 100% - 24px); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 6px; background: rgba(255,255,255,.92); border: 1px solid #dde2e9; border-radius: 999px; box-shadow: 0 8px 28px rgba(0,0,0,.18); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
   #phone-bar button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 46px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: #1d2430; font-size: 15px; font-weight: 600; }
   #phone-bar button:active { background: #eef1f5; }
-  #phone-bar #phone-pdf { background: #14365c; color: #fff; }
+  #phone-bar #phone-pdf, #phone-bar #phone-pdf:active { background: var(--sel-bg); color: var(--sel-ink); box-shadow: var(--sel-glow), inset 0 0 0 1px var(--sel-line); }
   #phone-bar #phone-add svg { width: 26px; height: 26px; } /* sam „+”, równo na środku panelu; nazwa jest w podpowiedzi i dla czytników ekranu */
 
   /* Arkusz wysuwany z dołu: styl i kolor, nowy blok, menu ⋯, ostrzeżenie przed PDF */
@@ -79,6 +79,7 @@
   .sheet-panel.pulling { transition: none; } /* podczas ściągania arkusz idzie dokładnie za palcem */
   .grip { width: 40px; height: 4px; margin: 2px auto 12px; border-radius: 2px; background: #d5dbe4; }
   .sheet-panel h2 { font-size: 17px; margin: 0 0 12px; }
+  .sheet-panel .tweak h4 { margin: 10px 0 6px; font-size: 13px; font-weight: 500; color: #7b8391; }
   .sheet-panel h3 { margin: 18px 0 8px; font-size: 13px; font-weight: 600; color: #596273; }
   .sheet-panel .note { margin: -6px 0 12px; font-size: 14px; color: #596273; }
   .sheet-panel button { padding: 12px 16px; border-radius: 999px; font-size: 15px; transition: background-color .2s, border-color .2s, color .2s, box-shadow .2s; }
@@ -114,7 +115,7 @@
   #hint button { padding: 8px 18px; border-radius: 999px; font-weight: 600; }
 
   /* Przenoszony blok: nazwa nad palcem i kreska w miejscu, gdzie wyląduje */
-  #drag-chip:not([hidden]) { display: block; position: fixed; z-index: 9; transform: translate(-50%, -170%); max-width: 70vw; padding: 9px 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #14365c; color: #fff; border-radius: 999px; box-shadow: 0 10px 24px rgba(0,0,0,.3); font-size: 14px; font-weight: 600; pointer-events: none; }
+  #drag-chip:not([hidden]) { display: block; position: fixed; z-index: 9; transform: translate(-50%, -170%); max-width: 70vw; padding: 9px 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #e9f2fc; border: 1px solid var(--sel-line); color: var(--sel-ink); border-radius: 999px; box-shadow: 0 10px 24px rgba(70,140,215,.25), inset 0 1px 0 rgba(255,255,255,.7); font-size: 14px; font-weight: 600; pointer-events: none; }
   #drag-chip::before { content: "↕  "; }
   body.dragging { -webkit-user-select: none; user-select: none; }
 

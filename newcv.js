@@ -46,7 +46,17 @@ function styleCarousel(cv, text, { width = 104, onSelect = () => {} } = {}) {
   });
   track.append(...cards);
   const dots = el('div', { className: 'cdots' }, ...TEMPLATES.map(() => el('b')));
-  const wrap = el('div', { className: 'carousel' }, track, dots);
+  // Strzałki po bokach wybranej karty (tylko na komputerze, na telefonie przewija się palcem; reguły w draft.css).
+  const arrow = (dir, label) => {
+    const b = el('button', { type: 'button', className: `cnav ${dir < 0 ? 'prev' : 'next'}`, tabIndex: -1 });
+    b.innerHTML = CHEVRON; // stały rysunek, bez tekstu użytkownika
+    b.setAttribute('aria-label', label);
+    b.addEventListener('click', () => centre(TEMPLATES[Math.max(0, Math.min(TEMPLATES.length - 1, nearest() + dir))], true));
+    return b;
+  };
+  const prev = arrow(-1, text.ui.prevStyle);
+  const next = arrow(1, text.ui.nextStyle);
+  const wrap = el('div', { className: 'carousel' }, track, dots, prev, next);
   wrap.style.setProperty('--w', `${width}px`);
 
   const middle = () => track.scrollLeft + track.clientWidth / 2;
@@ -68,6 +78,8 @@ function styleCarousel(cv, text, { width = 104, onSelect = () => {} } = {}) {
       card.classList.toggle('picked', i === near);
       dots.children[i].classList.toggle('on', i === near);
     }
+    prev.classList.toggle('off', near === 0);
+    next.classList.toggle('off', near === cards.length - 1);
   }
 
   function centre(id, animate) {
@@ -104,7 +116,7 @@ function styleCarousel(cv, text, { width = 104, onSelect = () => {} } = {}) {
     for (const page of track.querySelectorAll('.tthumb .page')) page.style.setProperty('--accent', color);
   };
   wrap.refresh = (source) => {
-    const shots = shotsOf(TEMPLATES.map((id) => ({ ...source, template: id })), width);
+    const shots = shotsOf(TEMPLATES.map((id) => ({ ...source, template: id, layout: undefined })), width); // miniatura pokazuje szablon, nie ustawienia otwartego CV
     cards.forEach((card, i) => card.replaceChildren(shots[i], el('span', { textContent: text.templates[TEMPLATES[i]] })));
     paint();
   };
@@ -126,7 +138,7 @@ const contentKey = (cv) => JSON.stringify([
   cv.lang, PERSONAL.map(([k]) => cv.personal[k]), cv.links,
   cv.blocks.map((b) => [b.type, b.title, b.items.map((item) => TYPES[b.type].fields.map(([k]) => item[k]))])
 ]);
-const fullKey = (cv) => JSON.stringify([contentKey(cv), cv.template, cv.color, cv.rodo, cv.rodoBottom]);
+const fullKey = (cv) => JSON.stringify([contentKey(cv), cv.template, layoutOf(cv), cv.color, cv.rodo, cv.rodoBottom, Photo.key(cv.photo)]);
 
 // Wersja zapisana już istnieje (inny wpis o tej samej treści i wyglądzie).
 const hasTwin = (cv) => state.cvs.some((c) => c.id !== cv.id && fullKey(c) === fullKey(cv));
@@ -237,18 +249,20 @@ function stepStyle() {
   const colors = el('div', { className: 'ns-colors' });
   const carousel = styleCarousel(source(), text, { width: window.innerWidth > 800 ? 200 : 150, onSelect: (id) => { draft.template = id; paintColors(); } });
   function paintColors() {
-    // Czarno-białe szablony nie mają koloru, ale miejsce zostaje, żeby strona nie skakała.
+    // Czarno-białe szablony nie mają koloru. Kółka zostają na miejscu, tylko niewidoczne, a napis leży na nich:
+    // dzięki temu blok ma zawsze tę samą wysokość i karuzela nie skacze przy zmianie szablonu.
     const mono = MONO.includes(draft.template);
+    colors.classList.toggle('mono', mono);
     colors.replaceChildren(
       el('h3', { textContent: text.ui.color }),
-      mono
-        ? el('p', { className: 'note', textContent: text.bwOnly })
-        : el('div', { className: 'swatches' }, ...COLORS.map((color) => {
+      el('div', { className: 'cbody' },
+        el('div', { className: 'swatches' }, ...COLORS.map((color) => {
           const b = el('button', { type: 'button', className: 'swatch' + (color === draft.color ? ' on' : ''), title: color });
           b.style.background = color;
           b.addEventListener('click', () => { draft.color = color; carousel.recolor(color); paintColors(); });
           return b;
-        })));
+        })),
+        mono && el('p', { className: 'note', textContent: text.bwOnly })));
   }
   paintColors();
   showScreen('step-style', backButton(text.ui.back, () => stepType(draft.canGoBack)),
@@ -261,7 +275,7 @@ function createCV() {
   const cv = current();
   const fresh = newCV(cv.lang, draft.type === 'blank' ? [] : undefined);
   Object.assign(cv, {
-    name: versionName(fresh), note: '', template: draft.template, color: draft.color,
+    name: versionName(fresh), note: '', template: draft.template, layout: undefined, photo: undefined, color: draft.color,
     personal: fresh.personal, links: fresh.links, blocks: fresh.blocks, updated: Date.now()
   });
   closeWizard();

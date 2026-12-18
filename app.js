@@ -2,7 +2,26 @@
 
 const KEY = 'cv-builder-v1';
 const TEMPLATES = ['granat', 'duet', 'klasyk', 'pasek', 'minimal', 'kula', 'bloki']; // nazwy są w L
-const SIDEBAR = ['granat', 'duet'];
+// Ustawienia „Dostosuj”: każdy szablon ma własne warianty, dobrane do jego stylu. Pierwsza wartość to ustawienie
+// z szablonu. Zmieniony wybór ląduje w cv.layout, a zmiana szablonu go czyści. Klasy v-klucz-wartość dostaje kartka (styles.css).
+const VARIANTS = {
+  granat: { side: ['left', 'right'], width: ['normal', 'narrow', 'wide'], name: ['inmain', 'inpanel'] },
+  duet: { side: ['right', 'left'], panel: ['grey', 'outline'], accent: ['none', 'edge', 'top'] },
+  klasyk: { align: ['centered', 'flush'], side: ['none', 'right', 'left'] },
+  pasek: { align: ['flush', 'centered'], contacts: ['row', 'column'], side: ['none', 'left', 'right'] },
+  minimal: { heads: ['bar', 'underline', 'plain'], strip: ['none', 'stripe'], side: ['none', 'left', 'right'] },
+  kula: {},
+  bloki: {}
+};
+const KEEP_HEADER = ['klasyk', 'pasek', 'minimal']; // przy kolumnie bocznej zostaje nagłówek na całą szerokość
+const layoutOf = (cv) => {
+  const out = {};
+  for (const [key, values] of Object.entries(VARIANTS[cv.template])) {
+    out[key] = values.includes(cv.layout?.[key]) ? cv.layout[key] : values[0];
+  }
+  return out;
+};
+const hasSide = (cv) => ['left', 'right'].includes(layoutOf(cv).side);
 const MONO = ['kula', 'bloki']; // czarno-białe szablony ze znaków, bez wyboru koloru
 const COLORS = ['#14365c', '#1f5c4a', '#6b2737', '#45336b', '#2b2f36',
   '#1d4ed8', '#0f5e6e', '#3f5a1d', '#7a4a12', '#9a3412', '#8a2f5a', '#111111'];
@@ -50,7 +69,11 @@ const L = {
       backToCv: 'CV', newCv: 'Nowe CV', saveCurrentQ: 'Zapisać obecne CV, zanim zaczniesz nowe?', saveYes: 'Tak, zapisz', dontSave: 'Nie zapisuj',
       newType: 'Jakie CV zaczynasz?', typeBlank: 'Czysty', typeBlankText: 'Tylko imię i dane kontaktowe. Bloki dodajesz sam.',
       typeTemplate: 'Szablonowy', typeTemplateText: 'Typowe bloki z tekstami przykładowymi: doświadczenie, wykształcenie, umiejętności, języki.',
-      pickStyle: 'Wybierz styl', createCv: 'Utwórz CV', back: 'Wstecz',
+      tweak: 'Dostosuj',
+      photo: { title: 'Zdjęcie', add: 'Dodaj zdjęcie', change: 'Zmień zdjęcie', remove: 'Usuń zdjęcie', shape: 'Kształt', zoom: 'Powiększenie', shapes: { circle: 'Koło', round: 'Zaokrąglony', rect: 'Prostokąt' }, hint: 'Przeciągnij zdjęcie, żeby ustawić kadr.', optional: 'Nieobowiązkowe. Zdjęcie zostaje tylko w tej przeglądarce i w pobranym PDF.', bad: 'Nie udało się wczytać tego pliku. Wybierz zdjęcie JPG, PNG lub WebP.', mono: 'Szablony # Kula i # Bloki nie pokazują zdjęcia.', confirm: 'Usunąć zdjęcie z tego CV?' },
+      opt: { side: 'Kolumna boczna', width: 'Szerokość panelu', name: 'Imię i nazwisko', panel: 'Panel', accent: 'Akcent', align: 'Nagłówek', contacts: 'Kontakty', heads: 'Nagłówki sekcji', strip: 'Pasek z boku' },
+      val: { none: 'Brak', left: 'Po lewej', right: 'Po prawej', narrow: 'Wąski', normal: 'Normalny', wide: 'Szeroki', inmain: 'W treści', inpanel: 'W panelu', grey: 'Szary', outline: 'Biały z linią', edge: 'Linia przy panelu', top: 'Pasek u góry', centered: 'Wyśrodkowany', flush: 'Do lewej', row: 'W rzędzie', column: 'W kolumnie', bar: 'Kreska z boku', underline: 'Podkreślenie', plain: 'Sam tekst', stripe: 'Cienki pasek' },
+      pickStyle: 'Wybierz styl', prevStyle: 'Poprzedni styl', nextStyle: 'Następny styl', createCv: 'Utwórz CV', back: 'Wstecz',
       saveThis: 'Zapisz tę wersję w Moich CV', saveThisHint: 'Jeśli taka sama wersja jest już zapisana, drugiej kopii nie będzie.',
       introTitle: 'Dane do Twojego CV', introText: 'Wszystko, co tu wpiszesz, pojawi się na Twoim CV: imię, stanowisko, kontakt i kilka zdań o Tobie. Po „Dalej” zobaczysz kartkę CV i dodasz kolejne bloki, np. doświadczenie.', deleteBlock: 'Usuń blok',
       hint: 'Dotknij bloku, aby go zmienić. Przytrzymaj blok, aby przenieść go w inne miejsce.', hintOk: 'Rozumiem',
@@ -107,7 +130,11 @@ const L = {
       backToCv: 'CV', newCv: 'New CV', saveCurrentQ: 'Save the current CV before starting a new one?', saveYes: 'Yes, save', dontSave: 'Don\'t save',
       newType: 'What are you starting?', typeBlank: 'Blank', typeBlankText: 'Just your name and contact details. You add the sections yourself.',
       typeTemplate: 'From template', typeTemplateText: 'Typical sections with sample text: experience, education, skills, languages.',
-      pickStyle: 'Choose a style', createCv: 'Create CV', back: 'Back',
+      tweak: 'Customize',
+      photo: { title: 'Photo', add: 'Add a photo', change: 'Change photo', remove: 'Remove photo', shape: 'Shape', zoom: 'Zoom', shapes: { circle: 'Circle', round: 'Rounded', rect: 'Rectangle' }, hint: 'Drag the photo to set the crop.', optional: 'Optional. The photo stays in this browser and in the PDF you download.', bad: 'Could not load this file. Choose a JPG, PNG or WebP photo.', mono: 'The # Kula and # Bloki templates do not show a photo.', confirm: 'Remove the photo from this CV?' },
+      opt: { side: 'Side column', width: 'Panel width', name: 'Name', panel: 'Panel', accent: 'Accent', align: 'Header', contacts: 'Contacts', heads: 'Section headings', strip: 'Side strip' },
+      val: { none: 'None', left: 'Left', right: 'Right', narrow: 'Narrow', normal: 'Normal', wide: 'Wide', inmain: 'In content', inpanel: 'In panel', grey: 'Grey', outline: 'White with line', edge: 'Line by panel', top: 'Top strip', centered: 'Centred', flush: 'Left', row: 'In a row', column: 'In a column', bar: 'Side bar', underline: 'Underline', plain: 'Text only', stripe: 'Thin strip' },
+      pickStyle: 'Choose a style', prevStyle: 'Previous style', nextStyle: 'Next style', createCv: 'Create CV', back: 'Back',
       saveThis: 'Save this version in My CVs', saveThisHint: 'If the same version is already saved, no second copy is made.',
       introTitle: 'Details for your CV', introText: 'Everything you enter here will appear on your CV: name, job title, contact details and a few words about you. After “Next” you will see the CV page and can add more sections, such as experience.', deleteBlock: 'Delete section',
       hint: 'Tap a section to edit it. Press and hold a section to move it.', hintOk: 'Got it',
@@ -192,9 +219,17 @@ function clean(raw) {
   cv.note = str(raw.note, 200);
   if (TEMPLATES.includes(raw.template)) cv.template = raw.template;
   if (COLORS.includes(raw.color)) cv.color = raw.color;
+  // Z pliku przyjmujemy tylko ustawienia, które ten szablon zna.
+  const layout = {};
+  for (const [key, values] of Object.entries(VARIANTS[cv.template])) {
+    if (values.includes(raw.layout?.[key])) layout[key] = raw.layout[key];
+  }
+  if (Object.keys(layout).length) cv.layout = layout;
   cv.rodo = raw.rodo !== false;
   cv.rodoBottom = raw.rodoBottom === true;
   cv.updated = Number(raw.updated) || Date.now();
+  const photo = Photo.sanitize(raw.photo);
+  if (photo) cv.photo = photo;
   for (const [k, , max] of PERSONAL) cv.personal[k] = str(raw.personal?.[k], max);
   cv.links = (Array.isArray(raw.links) ? raw.links : []).slice(0, KEPT_LINKS).map((link) => str(link, 90));
   cv.blocks = (Array.isArray(raw.blocks) ? raw.blocks : [])
@@ -231,6 +266,7 @@ function load() {
 }
 
 let state = load();
+Photo.prime(state.cvs);
 const current = () => state.cvs.find((c) => c.id === state.current) || state.cvs[0];
 const t = () => L[current().lang];
 
@@ -355,8 +391,26 @@ const rodoButtons = (cv, text) => [[false, text.rodoAfter], [true, text.rodoBott
 // motion.crossfade w card.js na komputerze). Zanim wszystko się załaduje, zmiana jest natychmiastowa.
 const motion = { restyle: (apply) => apply() };
 
+// Nowy szablon to nowy punkt startowy: ustawienia kolumny i paska wracają do tych z szablonu.
+function setTemplate(cv, id) {
+  cv.template = id;
+  delete cv.layout;
+}
+
+// Ustawienia „Dostosuj” (desktop: menu pod kartką, telefon: arkusz Styl). Te same wiersze w obu miejscach,
+// a ich lista zależy od szablonu (VARIANTS).
+function tweakRows(cv, text) {
+  const ui = text.ui;
+  const now = layoutOf(cv);
+  const pick = (key, value) => motion.restyle(() => { cv.layout = { ...layoutOf(cv), [key]: value }; structural(); });
+  // Kontakty w pasku są tylko wtedy, gdy nie ma kolumny bocznej (z kolumną idą do niej).
+  return Object.entries(VARIANTS[cv.template]).filter(([key]) => !(key === 'contacts' && hasSide(cv))).map(([key, values]) =>
+    el('div', { className: 'tweak' }, el('h4', { textContent: ui.opt[key] }),
+      el('div', { className: 'row' }, ...values.map((v) => button(ui.val[v], () => pick(key, v), { className: v === now[key] ? 'on' : '' })))));
+}
+
 const templateButtons = (cv, text) => TEMPLATES.map((id) =>
-  button(text.templates[id], () => motion.restyle(() => { cv.template = id; structural(); }), { className: id === cv.template ? 'on' : '' }));
+  button(text.templates[id], () => motion.restyle(() => { setTemplate(cv, id); structural(); }), { className: id === cv.template ? 'on' : '' }));
 
 // Kolor zmienia się na miejscu: istniejące kartki dostają nową wartość --accent i barwa płynnie przechodzi
 // (draft.css). Nic nie jest rysowane od nowa, więc nic nie mruga, ani kartka, ani miniatury w karuzeli.
@@ -459,8 +513,17 @@ function buildEditor() {
     dot.setAttribute('aria-disabled', String(mono));
   }
   $('colors').replaceChildren(...colorButtons(cv, () => { if ($('palette')) $('palette').open = false; }));
+  if ($('tweaks')) {
+    // Tak jak kółko z kolorem: w szablonach czarno-białych przycisk zostaje, tylko nieaktywny.
+    $('tweaks').classList.toggle('off', mono);
+    if (mono) $('tweaks').open = false;
+    const tweakSummary = $('tweaks').querySelector('summary');
+    tweakSummary.title = mono ? text.bwOnly : text.ui.tweak;
+    tweakSummary.setAttribute('aria-disabled', String(mono));
+    $('tweak-panel').replaceChildren(...tweakRows(cv, text));
+  }
 
-  $('personal').replaceChildren(el('h2', { textContent: text.personalTitle }),
+  $('personal').replaceChildren(el('h2', { textContent: text.personalTitle }), Photo.editor(cv, text),
     ...PERSONAL.flatMap((f) => {
       const node = field(cv.personal, f, text.personal[f[0]]);
       return f[0] === 'link' ? [node, ...linkFields(cv)] : [node];
@@ -537,7 +600,7 @@ function contactUnits(cv, className) {
 function content(cv) {
   const p = cv.personal;
   const text = L[cv.lang];
-  const sidebar = SIDEBAR.includes(cv.template);
+  const sidebar = hasSide(cv);
   const main = [];
   const side = [];
   const head = [];
@@ -549,8 +612,20 @@ function content(cv) {
 
   // Dane osobowe i klauzula też są oznaczone, żeby na telefonie otwierać je dotknięciem.
   for (const node of [...identity, ...summary]) node.dataset.block = 'personal';
+  // Zdjęcie: w szablonach z nagłówkiem stoi w nagłówku, w pozostałych na górze kolumny bocznej.
+  const photo = Photo.unit(cv);
+  const inHeader = KEEP_HEADER.includes(cv.template);
+  const stacked = cv.template === 'pasek' && layoutOf(cv).contacts === 'column'; // kontakty w kolumnie po prawej w pasku
+  let stack = null;
   if (sidebar) {
-    main.push(...identity, ...summary);
+    // Szablony z nagłówkiem trzymają imię w nim, a kontakty idą do kolumny. Panel może mieć imię na górze kolumny.
+    if (inHeader) head.push(...identity);
+    else {
+      if (photo) side.push(photo);
+      if (layoutOf(cv).name === 'inpanel') side.push(...identity);
+      else main.push(...identity);
+    }
+    main.push(...summary);
     const contacts = contactUnits(cv, 'contact');
     if (contacts.length) side.push(unit('h2', 'sec', text.contact, true), ...contacts);
     for (const node of side) node.dataset.block = 'personal';
@@ -558,8 +633,18 @@ function content(cv) {
     if (cv.template === 'kula') head.push(ASCII.sphere());
     head.push(...identity);
     const contacts = contactUnits(cv, 'contact-inline');
-    if (contacts.length) head.push(el('div', { className: 'contacts' }, ...contacts));
+    if (contacts.length) {
+      const box = el('div', { className: stacked ? 'contacts stack' : 'contacts' }, ...contacts);
+      if (stacked) stack = box;
+      else head.push(box);
+    }
     main.push(...summary);
+  }
+  if (inHeader && (photo || stack)) {
+    // Tekst nagłówka, zdjęcie i ewentualna kolumna kontaktów w jednym wierszu (Pasek: zdjęcie z lewej, reszta jak w pozostałych szablonach z prawej).
+    const words = el('div', { className: 'head-text' }, ...head);
+    head.length = 0;
+    head.push(el('div', { className: stack ? 'head-grid stacked' : 'head-grid' }, ...(cv.template === 'pasek' ? [photo, words, stack] : [words, photo])));
   }
   for (const block of cv.blocks) {
     (sidebar && TYPES[block.type].side ? side : main).push(...blockUnits(block));
@@ -576,16 +661,20 @@ function content(cv) {
 }
 
 function addPage(cv, head) {
-  const sidebar = SIDEBAR.includes(cv.template);
-  const page = el('div', { className: `page tpl-${cv.template}` });
+  const sidebar = hasSide(cv);
+  // Każde ustawienie to klasa v-klucz-wartość; sam styl wynika z szablonu i tych klas (styles.css).
+  const variants = Object.entries(layoutOf(cv)).map(([key, value]) => ` v-${key}-${value}`).join('');
+  const page = el('div', { className: `page tpl-${cv.template}${variants}${sidebar ? ' has-side' : ''}` });
   page.style.setProperty('--accent', cv.color);
-  if (sidebar) page.append(el('div', { className: 'bg' }));
+  // Tło kolumny: w szablonach z nagłówkiem leży pod nagłówkiem (w .cols), w pozostałych na całą wysokość kartki.
+  const bg = sidebar && el('div', { className: 'bg' });
+  if (bg && !KEEP_HEADER.includes(cv.template)) page.append(bg);
   if (head.length) {
     const header = el('header', {}, ...head);
     header.dataset.block = 'personal';
     page.append(header);
   }
-  const cols = el('div', { className: 'cols' }, el('div', { className: 'col main' }), sidebar && el('div', { className: 'col side' }));
+  const cols = el('div', { className: 'cols' }, bg && KEEP_HEADER.includes(cv.template) && bg, el('div', { className: 'col main' }), sidebar && el('div', { className: 'col side' }));
   page.append(cols);
   $('pages').append(page);
   return page;
@@ -637,7 +726,7 @@ function render(cv = current()) {
   $('pages').replaceChildren();
   addPage(cv, head);
   flow(cv, main, 'main');
-  if (SIDEBAR.includes(cv.template)) flow(cv, side, 'side');
+  if (hasSide(cv)) flow(cv, side, 'side');
   if (cv.rodo && cv.rodoBottom) dropRodo();
   fit();
   if (real) document.dispatchEvent(new Event('rendered')); // phone.js zaznacza bloki do dotykania
@@ -725,9 +814,11 @@ $('version-add')?.addEventListener('submit', (e) => {
   buildEditor();
   document.dispatchEvent(new CustomEvent('version-saved', { detail: from })); // animacja w card.js
 });
-$('palette')?.querySelector('summary').addEventListener('click', (e) => {
-  if (MONO.includes(current().template)) e.preventDefault();
-});
+for (const menu of [$('palette'), $('tweaks')]) {
+  menu?.querySelector('summary').addEventListener('click', (e) => {
+    if (MONO.includes(current().template)) e.preventDefault();
+  });
+}
 $('adder')?.addEventListener('toggle', () => {
   if ($('adder').open) $('add-block').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 });
@@ -737,7 +828,7 @@ $('adder')?.querySelector('summary').addEventListener('click', (e) => {
   if (options.length === 1) { e.preventDefault(); options[0].click(); }
 });
 document.addEventListener('click', (e) => {
-  for (const menu of [$('versions'), $('palette'), $('adder')]) {
+  for (const menu of [$('versions'), $('palette'), $('tweaks'), $('adder')]) {
     if (menu && e.target.isConnected && !menu.contains(e.target)) menu.open = false;
   }
 });

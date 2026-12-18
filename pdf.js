@@ -301,6 +301,7 @@ const PDF = (() => {
 
   async function build(title) {
     await document.fonts?.ready;
+    await Photo.ready(); // zdjęcia muszą być narysowane, zanim skopiujemy kartki
     const root = stage();
     try {
       const canvas = document.createElement('canvas');

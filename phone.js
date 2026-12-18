@@ -125,9 +125,11 @@
         const slot = el('div', { className: 'color-slot' }, colorArea(cv, text));
         slot.dataset.mono = MONO.includes(cv.template) ? '1' : '0';
         // Środkowa karta zmienia styl od razu, więc kartka nad arkuszem zmienia się, gdy się przewija.
-        const carousel = styleCarousel(cv, text, { width: 96, onSelect: (id) => motion.restyle(() => { cv.template = id; structural(); }) });
+        const carousel = styleCarousel(cv, text, { width: 96, onSelect: (id) => motion.restyle(() => { setTemplate(cv, id); structural(); }) });
         carousel.dataset.color = cv.color;
-        return [heading(text.ui.style), carousel, el('h3', { textContent: text.ui.color }), slot];
+        const tweaks = el('div', { className: 'tweaks' }, el('h3', { textContent: text.ui.tweak }), ...tweakRows(cv, text));
+        tweaks.hidden = MONO.includes(cv.template); // szablony czarno-białe nie mają ustawień koloru i kolumny
+        return [heading(text.ui.style), carousel, el('h3', { textContent: text.ui.color }), slot, tweaks];
       },
       add: () => addSheet(cv, text),
       menu: () => menuSheet(cv, text),
@@ -147,6 +149,9 @@
     const before = panel.offsetHeight;
     const carousel = panel.querySelector('.carousel');
     carousel.mark(cv.template);
+    const tweaks = panel.querySelector('.tweaks');
+    tweaks.replaceChildren(el('h3', { textContent: text.ui.tweak }), ...tweakRows(cv, text));
+    tweaks.hidden = mono;
     if (carousel.dataset.color !== cv.color) carousel.recolor(cv.color); // kolor zmienia też miniatury
     const slot = panel.querySelector('.color-slot');
     if ((slot.dataset.mono === '1') === mono) {
