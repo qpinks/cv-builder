@@ -641,10 +641,10 @@ function content(cv) {
     main.push(...summary);
   }
   if (inHeader && (photo || stack)) {
-    // Tekst nagłówka, zdjęcie i ewentualna kolumna kontaktów w jednym wierszu (Pasek: zdjęcie z lewej, reszta jak w pozostałych szablonach z prawej).
+    // Tekst nagłówka, ewentualna kolumna kontaktów (Pasek) i zdjęcie w jednym wierszu; zdjęcie zawsze z prawej.
     const words = el('div', { className: 'head-text' }, ...head);
     head.length = 0;
-    head.push(el('div', { className: stack ? 'head-grid stacked' : 'head-grid' }, ...(cv.template === 'pasek' ? [photo, words, stack] : [words, photo])));
+    head.push(el('div', { className: stack ? 'head-grid stacked' : 'head-grid' }, ...[words, stack, photo]));
   }
   for (const block of cv.blocks) {
     (sidebar && TYPES[block.type].side ? side : main).push(...blockUnits(block));

@@ -12,8 +12,9 @@ const Photo = (() => {
   const DENSITY = 3; // ile pikseli canvas na piksel kartki
   const ZOOM = { min: 1, max: 4 };
   // Szerokość zdjęcia na kartce, osobno dla szablonu. Obwódka rysuje się w canvas, bo pdf.js nie zna zaokrąglonych ramek.
-  const SIZE = { granat: 140, duet: 140, klasyk: 104, pasek: 100, minimal: 104 };
-  const RING = { granat: { color: 'rgba(255,255,255,.9)', width: 3 }, pasek: { color: '#ffffff', width: 3 } };
+  const SIZE = { granat: 140, duet: 140, klasyk: 128, pasek: 130, minimal: 128 };
+  // Obwódka zdjęcia na kartce jest wyłączona (na życzenie). Żeby ją włączyć: granat: { color: 'rgba(255,255,255,.9)', width: 3 }, pasek: { color: '#ffffff', width: 3 }.
+  const RING = {};
 
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -173,7 +174,7 @@ const Photo = (() => {
   function unit(cv) {
     if (!cv.photo || MONO.includes(cv.template)) return null;
     const centred = cv.template === 'klasyk' && layoutOf(cv).align === 'centered'; // zdjęcie nad imieniem jest mniejsze
-    const wrap = el('div', { className: 'photo-wrap' }, canvasFor(cv.photo, centred ? 92 : SIZE[cv.template] || 104, { ring: RING[cv.template] }));
+    const wrap = el('div', { className: 'photo-wrap' }, canvasFor(cv.photo, centred ? 112 : SIZE[cv.template] || 128, { ring: RING[cv.template] }));
     wrap.dataset.block = 'personal';
     return wrap;
   }

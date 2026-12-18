@@ -157,9 +157,6 @@ h3 { font-size: 13.5px; margin-top: 10px; color: #111722; }
 .tpl-klasyk.v-align-centered .head-grid > .photo-wrap { order: -1; }
 .tpl-klasyk.v-align-centered .head-text { flex: none; width: 100%; }
 .tpl-pasek .head-grid { gap: 26px; }
-.tpl-pasek.v-align-centered .head-grid { justify-content: center; }
-.tpl-pasek.v-align-centered .head-text { flex: none; }
-.tpl-pasek.v-align-centered .head-grid.stacked .head-text { flex: 1; }
 
 /* 6–7. ASCII: biała kartka, czarne znaki; ozdoby rysuje ascii.js */
 #colors[hidden] { display: none; }
