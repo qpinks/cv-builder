@@ -160,7 +160,7 @@
 
   // Skala, przy której cała kartka mieści się w oknie. Liczymy z całego okna (offset), a nie z pola bez pasków przewijania,
   // bo paski pojawiają się dopiero w przybliżeniu i skala skakałaby.
-  const fitScale = () => Math.min((zoom.offsetHeight - TOP - BOTTOM) / 1122, (zoom.offsetWidth - 2 * SIDE) / 794);
+  const fitScale = () => Math.min((zoom.offsetHeight - TOP - BOTTOM - 1) / 1122, (zoom.offsetWidth - 2 * SIDE) / 794);
   const maxLevel = () => Math.max(1, MAX_SCALE / fitScale());
   const scale = () => fitScale() * level;
   const zoomed = () => level > 1.04;

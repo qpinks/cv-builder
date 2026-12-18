@@ -40,6 +40,7 @@ const L = {
       title: 'Kreator CV', reset: 'Zresetuj szablon', blank: 'Czysty szablon',
       addBlock: 'Dodaj blok', rodoCheck: 'Dodaj klauzulę RODO', pdf: 'Pobierz PDF',
       printHint: 'W oknie drukowania wybierz „Zapisz jako PDF”, rozmiar A4 i włącz drukowanie tła.',
+      pdfBusy: 'Przygotowuję PDF…', pdfDone: 'PDF pobrany', pdfFailed: 'Nie udało się przygotować pliku. Otwieram okno drukowania.',
       saveVersion: 'Zapisz wersję', versionName: 'Nazwa', versionNote: 'Opis (nieobowiązkowy)', cancel: 'Anuluj', confirmSave: 'Zapisz',
       color: 'Kolor', myCvs: 'Moje CV', fileName: 'Nazwa na liście CV',
       cvCopy: 'Kopiuj', cvDelete: 'Usuń', look: 'Wygląd',
@@ -97,6 +98,7 @@ const L = {
       title: 'CV Builder', reset: 'Reset template', blank: 'Blank template',
       addBlock: 'Add a section', rodoCheck: 'Add GDPR consent clause', pdf: 'Download PDF',
       printHint: 'In the print window choose “Save as PDF”, A4 paper size, and turn on background printing.',
+      pdfBusy: 'Preparing PDF…', pdfDone: 'PDF downloaded', pdfFailed: 'Could not prepare the file. Opening the print window.',
       saveVersion: 'Save version', versionName: 'Name', versionNote: 'Description (optional)', cancel: 'Cancel', confirmSave: 'Save',
       color: 'Colour', myCvs: 'My CVs', fileName: 'Name in CV list',
       cvCopy: 'Duplicate', cvDelete: 'Delete', look: 'Design',
@@ -743,10 +745,12 @@ $('rodo').addEventListener('change', (e) => { current().rodo = e.target.checked;
 if ($('cv-copy')) $('cv-copy').onclick = () => addCV({ ...clean(current()), name: (current().name + t().copySuffix).slice(0, 60), updated: Date.now() });
 if ($('cv-delete')) $('cv-delete').onclick = () => deleteCV(current());
 
-function printCV() {
+// PDF trafia prosto do pobranych (pdf.js). Okno drukowania zostaje tylko jako plan awaryjny, gdyby plik się nie udał.
+async function printCV() {
   clearTimeout(timer);
   save();
   render();
+  if (typeof PDF === 'object' && await PDF.download(current())) return;
   window.print();
 }
 $('pdf').onclick = () => requestPdf(); // okno z pytaniem o zapis wersji: newcv.js

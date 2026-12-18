@@ -121,6 +121,11 @@ h3 { font-size: 13.5px; margin-top: 10px; color: #111722; }
   #preview { padding: 12px; }
 }
 
+/* Kopie kartek, z których pdf.js robi obraz: poza ekranem, w stałym rozmiarze, bez przejść */
+.pdf-stage { position: fixed; left: -10000px; top: 0; width: 794px; pointer-events: none; }
+.pdf-stage .page { margin: 0; box-shadow: none; }
+.pdf-stage, .pdf-stage * { transition: none !important; animation: none !important; }
+
 @page { size: A4; margin: 0; }
 @media print {
   html, body { height: auto; display: block; background: #fff; }

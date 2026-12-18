@@ -197,10 +197,10 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* obrócony te
 #preview .page.tilt::before, #preview .page.tilt::after { opacity: 1; }
 
 /* Powiększenie: kartka na całą wysokość okna, ciemne tło jak na telefonie (rozmiar liczy card.js) */
-#zoom { position: fixed; inset: 0; z-index: 10; overflow: auto; padding: 64px 24px 28px; background: rgb(12,16,24); cursor: zoom-out; overscroll-behavior: contain; }
+#zoom { position: fixed; inset: 0; z-index: 10; overflow: auto; padding: 64px 24px 28px; background: rgb(12,16,24); cursor: zoom-out; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.3) transparent; } /* miejsce na pasek jest stałe: pasek nie przesuwa kartki, gdy się pojawia */
 #zoom[hidden] { display: none; }
 .zoom-frame { position: relative; margin: 0 auto; transform-origin: 0 0; }
-.zoom-pages { width: 794px; transform-origin: top left; }
+.zoom-pages { position: absolute; top: 0; left: 0; width: 794px; transform-origin: top left; } /* poza układem ramki: Firefox liczył przewijanie z nieskalowanego rozmiaru i dawał puste miejsce pod kartką */
 .zoom-pages .page { cursor: default; box-shadow: 0 16px 44px rgba(0,0,0,.5); }
 .zoom-pages .page:last-child { margin-bottom: 0; }
 #zoom.zoomed, #zoom.zoomed .zoom-pages .page { cursor: grab; }
@@ -218,3 +218,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* obrócony te
   #preview .page { transform: none !important; will-change: auto; box-shadow: none; }
   #preview .page::before, #preview .page::after { display: none; }
 }
+
+/* Komunikat przy tworzeniu PDF */
+#pdf-status { position: fixed; z-index: 40; left: 50%; top: 18px; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 11px 20px; border-radius: 999px; background: #1d2430; color: #fff; font-size: 14px; text-align: center; box-shadow: 0 10px 30px rgba(12,16,24,.3); }
+#pdf-status[hidden] { display: none; }
+@media (max-width: 800px), (max-height: 500px) and (pointer: coarse) { #pdf-status { top: auto; bottom: 96px; } }
